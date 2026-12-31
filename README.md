@@ -45,7 +45,7 @@ names). For guardrails, inference profiles and knowledge bases, use
 | [runtime](modules/runtime) | Hosts your agent from a container image or a ZIP file, with endpoints, JWT authorization and a least-privilege role | Available |
 | [memory](modules/memory) | Short-term memory, and strategies for long-term memory | Available |
 | [identity](modules/identity) | Workload identities, API keys and OAuth clients for agents | Available |
-| gateway | Tools, targets and routing rules | Planned for v0.1 |
+| [gateway](modules/gateway) | One address for tools, APIs, agents and models, with routing rules and a least-privilege role | Available |
 | harness | Agent that AWS runs from configuration | Planned for v0.2 |
 | policy | Rules for what agents can do | Planned for v0.2 |
 | token-vault | Encryption key of the account's token vault | Planned for v0.2 |
@@ -113,11 +113,29 @@ module "identity" {
 }
 ```
 
+### Gateway
+
+```hcl
+module "gateway" {
+  source  = "hansohn/agentcore/aws//modules/gateway"
+  version = "~> 0.1.0"
+
+  name = "support-tools"
+
+  targets = {
+    docs = {
+      target_configuration = { mcp = { mcp_server = { endpoint = "https://mcp.example.com/mcp" } } }
+    }
+  }
+}
+```
+
 ## Examples
 
 - [Runtime](examples/runtime) - A Python agent that runs from a ZIP file, with an extra endpoint
 - [Memory](examples/memory) - Short-term memory with three built-in strategies
 - [Identity](examples/identity) - A workload identity, an API key and an OAuth client
+- [Gateway](examples/gateway) - An MCP server with a Lambda function as its tool
 
 ## Development
 
