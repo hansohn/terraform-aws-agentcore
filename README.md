@@ -132,6 +132,7 @@ module "gateway" {
 
 ## Examples
 
+- [Complete](examples/complete) - A support agent that uses all the modules together
 - [Runtime](examples/runtime) - A Python agent that runs from a ZIP file, with an extra endpoint
 - [Memory](examples/memory) - Short-term memory with three built-in strategies
 - [Identity](examples/identity) - A workload identity, an API key and an OAuth client
