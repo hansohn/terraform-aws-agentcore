@@ -33,7 +33,7 @@ terraform plan
 terraform apply
 ```
 
-Ask about an order. The session ID must have at least 33 characters:
+Ask about an order. The session ID must have 33 to 100 letters, digits, hyphens or underscores:
 
 ```bash
 ask() {
@@ -41,7 +41,7 @@ ask() {
     --agent-runtime-arn "$(terraform output -raw agent_runtime_arn)" \
     --runtime-session-id "$1" \
     --cli-binary-format raw-in-base64-out \
-    --payload "{\"customer\":\"customer-1\",\"prompt\":\"$2\"}" \
+    --payload "$(jq -n --arg prompt "$2" '{customer: "customer-1", prompt: $prompt}')" \
     /dev/stdout
 }
 
@@ -51,13 +51,15 @@ ask "$SESSION" "Which order did I ask about?"
 ```
 
 The second answer uses the conversation in the memory. AWS extracts the preferences in the
-background. After some minutes, ask in a new session. The agent then knows the preferred language:
+background. After some minutes, ask in a new session. The agent should then
+answer in French:
 
 ```bash
 ask "example-$(uuidgen)" "Where is order 1001?"
 ```
 
-If a call fails, look in the log group from the `log_group_name` output.
+A new API key can need some time before API Gateway accepts it. If the tool fails right after the apply,
+try again. For other errors, look in the log group from the `log_group_name` output.
 
 Run `terraform destroy` when you are done. It deletes everything in the memory. AWS creates the log
 groups, so Terraform does not delete them.
@@ -67,8 +69,16 @@ groups, so Terraform does not delete them.
 - **Customer.** The agent trusts the `customer` in the request, so any caller can read the memory of
   any customer. Take the customer from a verified token instead. See
   [JWT Authorization](../../modules/runtime/README.md#jwt-authorization).
+- **Orders.** The sample API returns an order to any customer. Your API must check that the order
+  belongs to the verified customer. Do not let the model choose the customer.
 - **API key.** Terraform creates the key of the sample API, so the key is in the state. Set the value
   of a real key outside Terraform.
+- **Changes to the API.** AgentCore reads the API only when it creates or updates the target. After you
+  change a method, replace the target:
+
+  ```bash
+  terraform apply -replace='module.gateway.aws_bedrockagentcore_gateway_target.this["orders"]'
+  ```
 - **Regions.** The `global.` model ID can send requests to any commercial Region. To keep them in one
   geography, use an ID such as `us.amazon.nova-2-lite-v1:0`, and change `iam_role_model_arns`.
 

@@ -111,4 +111,28 @@ run "default" {
     condition     = toset(flatten(data.aws_iam_policy_document.agent.statement[*].resources)) == toset(["arn:aws:bedrock-agentcore:us-east-1:123456789012:memory/example_complete-abcde12345", module.gateway.gateway_arn])
     error_message = "The agent should be able to use only its own memory and gateway."
   }
+
+  assert {
+    condition     = toset(keys(local.environment_variables)) == toset(flatten(regexall("os\\.environ\\[\"(\\w+)\"\\]", file("app/main.py"))))
+    error_message = "The agent should get each environment variable that it reads."
+  }
+
+  assert {
+    condition = toset(local.model_arns) == toset([
+      "arn:aws:bedrock:us-east-1:123456789012:inference-profile/global.amazon.nova-2-lite-v1:0",
+      "arn:aws:bedrock:us-east-1::foundation-model/amazon.nova-2-lite-v1:0",
+      "arn:aws:bedrock:::foundation-model/amazon.nova-2-lite-v1:0",
+    ])
+    error_message = "A global inference profile needs the profile and both forms of the model ARN."
+  }
+
+  assert {
+    condition     = aws_api_gateway_method.get_order.api_key_required && aws_api_gateway_usage_plan_key.orders.key_id == aws_api_gateway_api_key.orders.id
+    error_message = "The API should accept only calls with the key."
+  }
+
+  assert {
+    condition     = jsondecode(aws_secretsmanager_secret_version.orders.secret_string).api_key == aws_api_gateway_api_key.orders.value
+    error_message = "The secret should hold the key of the API."
+  }
 }

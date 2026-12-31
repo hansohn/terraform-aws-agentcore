@@ -21,6 +21,21 @@ locals {
   # The `global.` inference profile can send a request to any commercial Region.
   model_id = "amazon.nova-2-lite-v1:0"
 
+  model_arns = [
+    "arn:${local.partition}:bedrock:${local.region}:${local.account_id}:inference-profile/global.${local.model_id}",
+    "arn:${local.partition}:bedrock:${local.region}::foundation-model/${local.model_id}",
+    "arn:${local.partition}:bedrock:::foundation-model/${local.model_id}",
+  ]
+
+  # The agent does not start without these.
+  environment_variables = {
+    GATEWAY_URL             = module.gateway.gateway_url
+    MEMORY_ID               = module.memory.memory_id
+    MODEL_ID                = "global.${local.model_id}"
+    PREFERENCES_STRATEGY_ID = module.memory.strategies["preferences"].id
+    REGION                  = local.region
+  }
+
   tags = {
     Example    = local.name
     GithubRepo = "terraform-aws-agentcore"
@@ -47,24 +62,14 @@ module "runtime" {
     }
   }
 
-  environment_variables = {
-    GATEWAY_URL             = module.gateway.gateway_url
-    MEMORY_ID               = module.memory.memory_id
-    MODEL_ID                = "global.${local.model_id}"
-    PREFERENCES_STRATEGY_ID = module.memory.strategies["preferences"].id
-    REGION                  = local.region
-  }
+  environment_variables = local.environment_variables
 
   lifecycle_configuration = {
     idle_runtime_session_timeout = 300
     max_lifetime                 = 3600
   }
 
-  iam_role_model_arns = [
-    "arn:${local.partition}:bedrock:${local.region}:${local.account_id}:inference-profile/global.${local.model_id}",
-    "arn:${local.partition}:bedrock:${local.region}::foundation-model/${local.model_id}",
-    "arn:${local.partition}:bedrock:::foundation-model/${local.model_id}",
-  ]
+  iam_role_model_arns = local.model_arns
 
   source_iam_role_policy_documents = [data.aws_iam_policy_document.agent.json]
 
@@ -131,7 +136,7 @@ module "gateway" {
             tool_filters = [{ filter_path = aws_api_gateway_resource.order.path, methods = ["GET"] }]
             tool_overrides = [{
               name        = "get_order"
-              description = "Gets the status of an order. The order_id is a number, such as 1001"
+              description = "Gets the status of an order. The order_id has only digits, such as 1001"
               method      = "GET"
               path        = aws_api_gateway_resource.order.path
             }]
@@ -151,7 +156,7 @@ module "gateway" {
 
   tags = local.tags
 
-  # AgentCore reads the methods of the API when it creates the target.
+  # AgentCore reads the methods of the API only when it creates or updates the target.
   depends_on = [aws_api_gateway_method_settings.orders]
 }
 
