@@ -46,7 +46,7 @@ variable "workload_identities" {
 ################################################################################
 
 variable "api_key_credential_providers" {
-  description = "A map of API keys that agents can use. The key is the default `name`. The API key is read from the `json_key` of an AWS Secrets Manager secret, so it is never in the Terraform state"
+  description = "A map of API keys that agents can use. The key is the default `name`. The API key is read from the `json_key` of an AWS Secrets Manager secret, so this module does not put it in the Terraform state"
   type = map(object({
     name = optional(string)
     api_key_secret_config = object({
@@ -168,10 +168,10 @@ variable "oauth2_credential_providers" {
     condition = alltrue([
       for v in values(var.oauth2_credential_providers) :
       contains(["PRIVATE_KEY_JWT", "AWS_IAM_ID_TOKEN_JWT"], try(coalesce(v.custom_oauth2_provider_config.client_authentication_method, ""), ""))
-      ? v.client_secret_config == null
+      ? v.client_secret_config == null && (v.client_id != null || v.custom_oauth2_provider_config.client_authentication_method == "AWS_IAM_ID_TOKEN_JWT")
       : v.client_id != null && v.client_secret_config != null
     ])
-    error_message = "`client_id` and `client_secret_config` are required, unless `client_authentication_method` is `PRIVATE_KEY_JWT` or `AWS_IAM_ID_TOKEN_JWT`. Those methods do not use a client secret."
+    error_message = "`client_id` and `client_secret_config` are required. The `PRIVATE_KEY_JWT` method needs `client_id` and no client secret. The `AWS_IAM_ID_TOKEN_JWT` method needs no client secret, and `client_id` is optional."
   }
 
   validation {
@@ -190,6 +190,15 @@ variable "oauth2_credential_providers" {
       (v.custom_oauth2_provider_config.oauth_discovery.authorization_server_metadata != null)
     ])
     error_message = "`oauth_discovery` must set exactly one of `discovery_url` and `authorization_server_metadata`."
+  }
+
+  validation {
+    condition = alltrue([
+      for v in values(var.oauth2_credential_providers) :
+      try(v.custom_oauth2_provider_config.client_authentication_method, null) == null ||
+      try(v.custom_oauth2_provider_config.oauth_discovery.authorization_server_metadata.token_endpoint_auth_methods, null) == null
+    ])
+    error_message = "Set only one of `client_authentication_method` and `token_endpoint_auth_methods`."
   }
 
   validation {

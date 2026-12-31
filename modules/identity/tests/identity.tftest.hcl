@@ -215,6 +215,10 @@ run "custom_iam_token" {
       }
     }
   }
+  assert {
+    condition     = aws_bedrockagentcore_oauth2_credential_provider.this["idp"].oauth2_provider_config[0].custom_oauth2_provider_config[0].client_authentication_method == "AWS_IAM_ID_TOKEN_JWT" && aws_bedrockagentcore_oauth2_credential_provider.this["idp"].oauth2_provider_config[0].custom_oauth2_provider_config[0].client_secret_source == null && length(aws_bedrockagentcore_oauth2_credential_provider.this["idp"].oauth2_provider_config[0].custom_oauth2_provider_config[0].client_secret_config) == 0
+    error_message = "A client that uses an IAM token should have no client secret."
+  }
 }
 
 # Values from resources in the same apply are unknown at plan time.
@@ -330,6 +334,54 @@ run "rejects_issuer_on_google" {
   command = plan
   variables {
     oauth2_credential_providers = { a = { credential_provider_vendor = "GoogleOauth2", client_id = "id", client_secret_config = { secret_id = "arn:aws:secretsmanager:us-east-1:123456789012:secret:agent-abc123", json_key = "KEY" }, issuer = "https://a.example.com" } }
+  }
+  expect_failures = [var.oauth2_credential_providers]
+}
+
+run "rejects_private_key_without_client_id" {
+  command = plan
+  variables {
+    oauth2_credential_providers = { a = { credential_provider_vendor = "CustomOauth2", custom_oauth2_provider_config = { client_authentication_method = "PRIVATE_KEY_JWT", oauth_discovery = { discovery_url = "https://idp.example.com/.well-known/openid-configuration" }, private_key_jwt_config = { kms_key_arn = "arn:aws:kms:us-east-1:123456789012:key/1" } } } }
+  }
+  expect_failures = [var.oauth2_credential_providers]
+}
+
+run "rejects_key_with_other_method" {
+  command = plan
+  variables {
+    oauth2_credential_providers = { a = { credential_provider_vendor = "CustomOauth2", client_id = "id", client_secret_config = { secret_id = "arn:aws:secretsmanager:us-east-1:123456789012:secret:agent-abc123", json_key = "KEY" }, custom_oauth2_provider_config = { client_authentication_method = "CLIENT_SECRET_POST", oauth_discovery = { discovery_url = "https://idp.example.com/.well-known/openid-configuration" }, private_key_jwt_config = { kms_key_arn = "arn:aws:kms:us-east-1:123456789012:key/1" } } } }
+  }
+  expect_failures = [var.oauth2_credential_providers]
+}
+
+run "rejects_two_discovery_sources" {
+  command = plan
+  variables {
+    oauth2_credential_providers = { a = { credential_provider_vendor = "CustomOauth2", client_id = "id", client_secret_config = { secret_id = "arn:aws:secretsmanager:us-east-1:123456789012:secret:agent-abc123", json_key = "KEY" }, custom_oauth2_provider_config = { oauth_discovery = { discovery_url = "https://idp.example.com/.well-known/openid-configuration", authorization_server_metadata = { issuer = "https://a", authorization_endpoint = "https://a/authorize", token_endpoint = "https://a/token" } } } } }
+  }
+  expect_failures = [var.oauth2_credential_providers]
+}
+
+run "rejects_two_authentication_methods" {
+  command = plan
+  variables {
+    oauth2_credential_providers = { a = { credential_provider_vendor = "CustomOauth2", client_id = "id", client_secret_config = { secret_id = "arn:aws:secretsmanager:us-east-1:123456789012:secret:agent-abc123", json_key = "KEY" }, custom_oauth2_provider_config = { client_authentication_method = "CLIENT_SECRET_POST", oauth_discovery = { authorization_server_metadata = { issuer = "https://a", authorization_endpoint = "https://a/authorize", token_endpoint = "https://a/token", token_endpoint_auth_methods = ["client_secret_post"] } } } } }
+  }
+  expect_failures = [var.oauth2_credential_providers]
+}
+
+run "rejects_oauth_name_with_period" {
+  command = plan
+  variables {
+    oauth2_credential_providers = { "a.b" = { credential_provider_vendor = "GithubOauth2", client_id = "id", client_secret_config = { secret_id = "arn:aws:secretsmanager:us-east-1:123456789012:secret:agent-abc123", json_key = "KEY" } } }
+  }
+  expect_failures = [var.oauth2_credential_providers]
+}
+
+run "rejects_duplicate_oauth_names" {
+  command = plan
+  variables {
+    oauth2_credential_providers = { a = { name = "x", credential_provider_vendor = "GithubOauth2", client_id = "id", client_secret_config = { secret_id = "arn:aws:secretsmanager:us-east-1:123456789012:secret:agent-abc123", json_key = "KEY" } }, b = { name = "x", credential_provider_vendor = "GithubOauth2", client_id = "id", client_secret_config = { secret_id = "arn:aws:secretsmanager:us-east-1:123456789012:secret:agent-abc123", json_key = "KEY" } } }
   }
   expect_failures = [var.oauth2_credential_providers]
 }

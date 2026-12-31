@@ -8,7 +8,8 @@ creates workload identities for agents that run outside AgentCore.
 ### API Key
 
 Store the key in AWS Secrets Manager as JSON, for example `{"api_key":"..."}`. The module only gets a
-reference, so the key is never in the Terraform state:
+reference, so it does not put the key in the Terraform state. Set the value of the secret outside
+Terraform, or with the write-only argument `secret_string_wo`:
 
 ```hcl
 module "identity" {
@@ -95,8 +96,17 @@ data "aws_iam_policy_document" "agent" {
 }
 ```
 
-For an OAuth client, use `bedrock-agentcore:GetResourceOauth2Token` and the ARN from
-`oauth2_credential_providers`.
+For other setups, change the policy:
+
+- **OAuth client.** Use `bedrock-agentcore:GetResourceOauth2Token` and the ARN from
+  `oauth2_credential_providers`.
+- **Agent outside AgentCore.** Use the ARN from `workload_identities` as the workload identity. Also
+  allow `bedrock-agentcore:GetWorkloadAccessToken` on the directory and that identity. If you know the
+  user, use `GetWorkloadAccessTokenForJWT`. The role of the [runtime](../runtime) module already has
+  both actions.
+- **`PRIVATE_KEY_JWT` method.** Replace the secret with `kms:Sign` and `kms:DescribeKey` on the key.
+- **`AWS_IAM_ID_TOKEN_JWT` method.** Replace the secret with `sts:GetWebIdentityToken`, and enable
+  outbound web identity federation in the account.
 
 See [examples/identity](../../examples/identity).
 
@@ -113,7 +123,9 @@ See [examples/identity](../../examples/identity).
 - **Encryption.** Each account has one token vault in each Region. A separate `token-vault` module
   will manage its KMS key, because it applies to all agents in the account.
 - **Not tested on real AWS.** This module was tested only with a mocked provider.
-- **Not supported.** Private certificate authorities, because the AWS provider does not have them yet.
+- **Not supported.** Private certificate authorities and the token refresh configuration
+  ([#51928](https://github.com/hashicorp/terraform-provider-aws/issues/51928)), because the AWS
+  provider does not have them yet.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
@@ -141,7 +153,7 @@ See [examples/identity](../../examples/identity).
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
-| <a name="input_api_key_credential_providers"></a> [api\_key\_credential\_providers](#input\_api\_key\_credential\_providers) | A map of API keys that agents can use. The key is the default `name`. The API key is read from the `json_key` of an AWS Secrets Manager secret, so it is never in the Terraform state | <pre>map(object({<br/>    name = optional(string)<br/>    api_key_secret_config = object({<br/>      secret_id = string<br/>      json_key  = string<br/>    })<br/>    tags = optional(map(string), {})<br/>  }))</pre> | `{}` | no |
+| <a name="input_api_key_credential_providers"></a> [api\_key\_credential\_providers](#input\_api\_key\_credential\_providers) | A map of API keys that agents can use. The key is the default `name`. The API key is read from the `json_key` of an AWS Secrets Manager secret, so this module does not put it in the Terraform state | <pre>map(object({<br/>    name = optional(string)<br/>    api_key_secret_config = object({<br/>      secret_id = string<br/>      json_key  = string<br/>    })<br/>    tags = optional(map(string), {})<br/>  }))</pre> | `{}` | no |
 | <a name="input_create"></a> [create](#input\_create) | Determines whether resources will be created (affects all resources) | `bool` | `true` | no |
 | <a name="input_oauth2_credential_providers"></a> [oauth2\_credential\_providers](#input\_oauth2\_credential\_providers) | A map of OAuth clients that agents can use. The key is the default `name`. `credential_provider_vendor` is a value from the [AWS API](https://docs.aws.amazon.com/bedrock-agentcore-control/latest/APIReference/API_CreateOauth2CredentialProvider.html), such as `GoogleOauth2` or `CustomOauth2`. The client secret is read from the `json_key` of an AWS Secrets Manager secret. `tenant_id` is for `MicrosoftOauth2`. `issuer`, `authorization_endpoint` and `token_endpoint` are for vendors where each customer has their own address, such as `OktaOauth2` | <pre>map(object({<br/>    name                       = optional(string)<br/>    credential_provider_vendor = string<br/>    client_id                  = optional(string)<br/>    client_secret_config = optional(object({<br/>      secret_id = string<br/>      json_key  = string<br/>    }))<br/>    tenant_id              = optional(string)<br/>    issuer                 = optional(string)<br/>    authorization_endpoint = optional(string)<br/>    token_endpoint         = optional(string)<br/><br/>    custom_oauth2_provider_config = optional(object({<br/>      client_authentication_method = optional(string)<br/>      oauth_discovery = object({<br/>        discovery_url = optional(string)<br/>        authorization_server_metadata = optional(object({<br/>          issuer                      = string<br/>          authorization_endpoint      = string<br/>          token_endpoint              = string<br/>          response_types              = optional(set(string))<br/>          token_endpoint_auth_methods = optional(list(string))<br/>        }))<br/>      })<br/>      on_behalf_of_token_exchange_config = optional(object({<br/>        grant_type = string<br/>        token_exchange_grant_type_config = optional(object({<br/>          actor_token_content = string<br/>          actor_token_scopes  = optional(set(string))<br/>        }))<br/>      }))<br/>      private_endpoint = optional(object({<br/>        managed_vpc_resource = optional(object({<br/>          endpoint_ip_address_type = optional(string, "IPV4")<br/>          routing_domain           = optional(string)<br/>          security_group_ids       = optional(set(string))<br/>          subnet_ids               = set(string)<br/>          tags                     = optional(map(string))<br/>          vpc_identifier           = string<br/>        }))<br/>        self_managed_lattice_resource = optional(object({<br/>          resource_configuration_identifier = string<br/>        }))<br/>      }))<br/>      private_endpoint_overrides = optional(map(object({<br/>        managed_vpc_resource = optional(object({<br/>          endpoint_ip_address_type = optional(string, "IPV4")<br/>          routing_domain           = optional(string)<br/>          security_group_ids       = optional(set(string))<br/>          subnet_ids               = set(string)<br/>          tags                     = optional(map(string))<br/>          vpc_identifier           = string<br/>        }))<br/>        self_managed_lattice_resource = optional(object({<br/>          resource_configuration_identifier = string<br/>        }))<br/>      })), {})<br/>      private_key_jwt_config = optional(object({<br/>        kms_key_arn               = string<br/>        signing_algorithm         = optional(string)<br/>        additional_header_claims  = optional(map(string))<br/>        additional_payload_claims = optional(map(string))<br/>      }))<br/>    }))<br/><br/>    tags = optional(map(string), {})<br/>  }))</pre> | `{}` | no |
 | <a name="input_region"></a> [region](#input\_region) | Region where the resource(s) will be managed. Defaults to the Region set in the provider configuration | `string` | `null` | no |
