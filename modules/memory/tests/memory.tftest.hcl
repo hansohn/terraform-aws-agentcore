@@ -121,6 +121,19 @@ run "built_in_strategies" {
   }
 }
 
+run "reflections_follow_episodes" {
+  command = plan
+
+  variables {
+    strategies = { episodes = { type = "EPISODIC", namespace_templates = ["/users/{actorId}/"] } }
+  }
+
+  assert {
+    condition     = one(aws_bedrockagentcore_memory_strategy.this["episodes"].reflection_configuration[0].namespace_templates) == "/users/{actorId}/"
+    error_message = "Reflections should use the namespace of the episodes by default."
+  }
+}
+
 run "model_override" {
   command = apply
 
@@ -444,4 +457,55 @@ run "rejects_empty_resource_policy" {
     create_resource_policy = true
   }
   expect_failures = [var.resource_policy_statements]
+}
+
+run "rejects_eleven_indexed_keys" {
+  command = plan
+  variables {
+    indexed_keys = { for i in range(11) : "key${i}" => "STRING" }
+  }
+  expect_failures = [var.indexed_keys]
+}
+
+run "rejects_seven_strategies" {
+  command = plan
+  variables {
+    iam_role_model_arns = ["arn:aws:bedrock:us-east-1::foundation-model/m"]
+    strategies          = { for i in range(7) : "s${i}" => { type = "CUSTOM", configuration = { type = "SEMANTIC_OVERRIDE", extraction = { append_to_prompt = "x", model_id = "m" } } } }
+  }
+  expect_failures = [var.strategies]
+}
+
+run "rejects_unknown_override_type" {
+  command = plan
+  variables {
+    iam_role_model_arns = ["arn:aws:bedrock:us-east-1::foundation-model/m"]
+    strategies          = { a = { type = "CUSTOM", configuration = { type = "OTHER", extraction = { append_to_prompt = "x", model_id = "m" } } } }
+  }
+  expect_failures = [var.strategies]
+}
+
+run "rejects_self_managed_extraction" {
+  command = plan
+  variables {
+    strategies = { a = { type = "CUSTOM", configuration = { type = "SELF_MANAGED", extraction = { append_to_prompt = "x", model_id = "m" }, self_managed_configuration = { invocation_configuration = { payload_delivery_bucket_name = "b", topic_arn = "arn:aws:sns:us-east-1:123456789012:t" } } } } }
+  }
+  expect_failures = [var.strategies]
+}
+
+run "rejects_reflection_on_semantic_override" {
+  command = plan
+  variables {
+    iam_role_model_arns = ["arn:aws:bedrock:us-east-1::foundation-model/m"]
+    strategies          = { a = { type = "CUSTOM", configuration = { type = "SEMANTIC_OVERRIDE", reflection = { append_to_prompt = "x", model_id = "m", namespace_templates = ["/a/"] } } } }
+  }
+  expect_failures = [var.strategies]
+}
+
+run "rejects_two_reflection_templates" {
+  command = plan
+  variables {
+    strategies = { a = { type = "EPISODIC", reflection_configuration = { namespace_templates = ["/a/", "/b/"] } } }
+  }
+  expect_failures = [var.strategies]
 }
