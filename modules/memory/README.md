@@ -91,15 +91,19 @@ The memory does not give your agent access. Add a policy such as this one to the
 ```hcl
 data "aws_iam_policy_document" "agent" {
   statement {
-    actions = [
-      "bedrock-agentcore:CreateEvent",
-      "bedrock-agentcore:ListEvents",
-      "bedrock-agentcore:RetrieveMemoryRecords",
-    ]
+    actions   = ["bedrock-agentcore:CreateEvent", "bedrock-agentcore:ListEvents"]
+    resources = [module.memory.memory_arn]
+  }
+
+  statement {
+    actions   = ["bedrock-agentcore:RetrieveMemoryRecords"]
     resources = [module.memory.memory_arn]
   }
 }
 ```
+
+To limit a caller to some actors, add a condition to both statements. Events use the
+`bedrock-agentcore:actorId` key, and records use the `bedrock-agentcore:namespace` key.
 
 See [examples/memory](../../examples/memory).
 
@@ -108,21 +112,44 @@ See [examples/memory](../../examples/memory).
 - **Data loss.** A change to `name`, `encryption_key_arn` or an existing key in `indexed_keys`
   replaces the memory and deletes its contents. A change to the name or type of a strategy replaces
   the strategy.
+- **Rename a key in `strategies`.** Terraform sees a new strategy, and AWS can reject a second one of
+  the same type. Set `name` to the old name, and add a `moved` block:
+
+  ```hcl
+  moved {
+    from = module.memory.aws_bedrockagentcore_memory_strategy.this["facts"]
+    to   = module.memory.aws_bedrockagentcore_memory_strategy.this["knowledge"]
+  }
+  ```
+- **Stop the stream.** If you remove `stream_delivery_resources`, the AWS provider probably does not
+  tell AWS to stop, so your records can still go to the stream. Stop it with the AWS CLI first:
+
+  ```bash
+  aws bedrock-agentcore-control update-memory --memory-id <memory-id> \
+    --stream-delivery-resources '{"resources":[]}'
+  ```
+- **Remove the role.** When you remove the last `CUSTOM` strategy or the stream, the module deletes
+  its role. The memory can keep the ARN of the deleted role and show a difference in each plan. To
+  prevent this, pass your own role in `iam_role_arn`.
 - **Namespaces.** A namespace decides which records a search can return. The defaults keep actors
   apart: `/strategy/{memoryStrategyId}/actor/{actorId}/`, and one level more for the session of a
   summary. Start and end your own templates with `/`.
-- **Reflections.** An `EPISODIC` strategy can combine the episodes of several actors. The module
-  does not do this unless you set a wider namespace in `reflection_configuration`.
-- **Access to actors.** A namespace is not a permission. To limit a caller to some namespaces, use the
-  `bedrock-agentcore:namespace` condition key in its IAM policy.
+- **Reflections.** The reflections of an `EPISODIC` strategy use the namespace of its episodes. If that
+  namespace has no `{actorId}`, they combine the data of several actors. `EPISODIC_OVERRIDE` has no
+  default: set the namespace in `configuration.reflection`. It must be the same as the namespace of
+  the episodes, or a shorter part of it.
+- **Access to actors.** A namespace is not a permission. See [Agent Access](#agent-access).
 - **IAM role.** The module creates a role only for a `CUSTOM` strategy or `stream_delivery_resources`.
   The identity that runs Terraform then needs `iam:PassRole` on it.
 - **Encrypted destinations.** If your stream, bucket or topic uses a KMS key, add the key to
   `iam_role_kms_key_arns`. This is not for `encryption_key_arn`.
 - **Record content.** With `level = "FULL_CONTENT"`, the stream contains what users said. The default
   sends only metadata.
-- **Not tested on real AWS.** `CUSTOM` strategies, the stream and resource policies were tested only
-  with a mocked provider.
+- **Resource policy.** The
+  [AWS page](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/resource-based-policies.html)
+  does not say clearly if a policy that does not name a caller blocks that caller. Allow each caller
+  that you need, also in your own account.
+- **Not tested on real AWS.** This module was tested only with a mocked provider.
 - **Not supported.** Custom namespace variables, because the AWS provider does not have them yet
   ([#50768](https://github.com/hashicorp/terraform-provider-aws/issues/50768)).
 
@@ -172,10 +199,10 @@ See [examples/memory](../../examples/memory).
 | <a name="input_indexed_keys"></a> [indexed\_keys](#input\_indexed\_keys) | A map of metadata keys that you can filter memory records by, at most 10. The value is the type: `STRING`, `STRINGLIST` or `NUMBER`. You can add a key later, but changing or removing one replaces the memory and deletes its contents | `map(string)` | `{}` | no |
 | <a name="input_name"></a> [name](#input\_name) | Name of the memory. Changing it replaces the memory and deletes its contents | `string` | `""` | no |
 | <a name="input_region"></a> [region](#input\_region) | Region where the resource(s) will be managed. Defaults to the Region set in the provider configuration | `string` | `null` | no |
-| <a name="input_resource_policy_statements"></a> [resource\_policy\_statements](#input\_resource\_policy\_statements) | A map of IAM policy [statements](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document#statement) for the resource policy. The key is the default `sid`, so use only letters and numbers. The resource is always the memory. Include the callers in your own account | <pre>map(object({<br/>    sid     = optional(string)<br/>    actions = list(string)<br/>    effect  = optional(string, "Allow")<br/>    principals = list(object({<br/>      type        = string<br/>      identifiers = list(string)<br/>    }))<br/>    condition = optional(list(object({<br/>      test     = string<br/>      variable = string<br/>      values   = list(string)<br/>    })), [])<br/>  }))</pre> | `{}` | no |
+| <a name="input_resource_policy_statements"></a> [resource\_policy\_statements](#input\_resource\_policy\_statements) | A map of IAM policy [statements](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document#statement) for the resource policy. The key is the default `sid`, so use only letters and numbers. The resource is always the memory | <pre>map(object({<br/>    sid     = optional(string)<br/>    actions = list(string)<br/>    effect  = optional(string, "Allow")<br/>    principals = list(object({<br/>      type        = string<br/>      identifiers = list(string)<br/>    }))<br/>    condition = optional(list(object({<br/>      test     = string<br/>      variable = string<br/>      values   = list(string)<br/>    })), [])<br/>  }))</pre> | `{}` | no |
 | <a name="input_source_iam_role_policy_documents"></a> [source\_iam\_role\_policy\_documents](#input\_source\_iam\_role\_policy\_documents) | List of IAM policy documents merged into the IAM role policy. Each `sid` must be unique and must not start with `AgentCore` | `list(string)` | `[]` | no |
-| <a name="input_strategies"></a> [strategies](#input\_strategies) | A map of strategies that turn events into long-term memory. The key is the default `name`. `type` is `SEMANTIC`, `SUMMARIZATION`, `USER_PREFERENCE`, `EPISODIC` or `CUSTOM`, with at most one of each built-in type. By default, a `SUMMARIZATION` strategy stores records for each session, and the other types for each actor. The reflections of an `EPISODIC` strategy use its `namespace_templates` by default | <pre>map(object({<br/>    name                = optional(string)<br/>    description         = optional(string)<br/>    type                = string<br/>    namespace_templates = optional(set(string))<br/><br/>    configuration = optional(object({<br/>      type = string<br/>      consolidation = optional(object({<br/>        append_to_prompt = string<br/>        model_id         = string<br/>      }))<br/>      extraction = optional(object({<br/>        append_to_prompt = string<br/>        model_id         = string<br/>      }))<br/>      reflection = optional(object({<br/>        append_to_prompt    = string<br/>        model_id            = string<br/>        namespace_templates = set(string)<br/>      }))<br/>      self_managed_configuration = optional(object({<br/>        historical_context_window_size = optional(number)<br/>        invocation_configuration = object({<br/>          payload_delivery_bucket_name = string<br/>          topic_arn                    = string<br/>        })<br/>        trigger_conditions = optional(object({<br/>          message_count        = optional(number)<br/>          idle_session_timeout = optional(number)<br/>          token_count          = optional(number)<br/>        }))<br/>      }))<br/>    }))<br/><br/>    reflection_configuration = optional(object({<br/>      namespace_templates = set(string)<br/>    }))<br/><br/>    metadata_schema = optional(list(object({<br/>      key             = string<br/>      type            = optional(string)<br/>      extraction_type = optional(string)<br/>      llm_extraction_config = optional(object({<br/>        definition                 = string<br/>        llm_extraction_instruction = optional(string)<br/>        validation = optional(object({<br/>          number_validation = optional(object({<br/>            min_value = optional(number)<br/>            max_value = optional(number)<br/>          }))<br/>          string_list_validation = optional(object({<br/>            allowed_values = optional(list(string))<br/>            max_items      = optional(number)<br/>          }))<br/>          string_validation = optional(object({<br/>            allowed_values = list(string)<br/>          }))<br/>        }))<br/>      }))<br/>    })), [])<br/>  }))</pre> | `{}` | no |
-| <a name="input_stream_delivery_resources"></a> [stream\_delivery\_resources](#input\_stream\_delivery\_resources) | Kinesis data stream that gets an event when a long-term memory record changes. `level` is `METADATA_ONLY` or `FULL_CONTENT` | <pre>object({<br/>    kinesis = object({<br/>      data_stream_arn = string<br/>      level           = optional(string, "METADATA_ONLY")<br/>    })<br/>  })</pre> | `null` | no |
+| <a name="input_strategies"></a> [strategies](#input\_strategies) | A map of strategies that turn events into long-term memory. The key is the default `name`. `type` is `SEMANTIC`, `SUMMARIZATION`, `USER_PREFERENCE`, `EPISODIC` or `CUSTOM`, with at most one of each built-in type. By default, a `SUMMARIZATION` strategy stores records for each session, and the other types for each actor. The reflections of an `EPISODIC` strategy use its `namespace_templates` by default. To rename a key, use a `moved` block | <pre>map(object({<br/>    name                = optional(string)<br/>    description         = optional(string)<br/>    type                = string<br/>    namespace_templates = optional(set(string))<br/><br/>    configuration = optional(object({<br/>      type = string<br/>      consolidation = optional(object({<br/>        append_to_prompt = string<br/>        model_id         = string<br/>      }))<br/>      extraction = optional(object({<br/>        append_to_prompt = string<br/>        model_id         = string<br/>      }))<br/>      reflection = optional(object({<br/>        append_to_prompt    = string<br/>        model_id            = string<br/>        namespace_templates = set(string)<br/>      }))<br/>      self_managed_configuration = optional(object({<br/>        historical_context_window_size = optional(number)<br/>        invocation_configuration = object({<br/>          payload_delivery_bucket_name = string<br/>          topic_arn                    = string<br/>        })<br/>        trigger_conditions = optional(object({<br/>          message_count        = optional(number)<br/>          idle_session_timeout = optional(number)<br/>          token_count          = optional(number)<br/>        }))<br/>      }))<br/>    }))<br/><br/>    reflection_configuration = optional(object({<br/>      namespace_templates = set(string)<br/>    }))<br/><br/>    metadata_schema = optional(list(object({<br/>      key             = string<br/>      type            = optional(string)<br/>      extraction_type = optional(string)<br/>      llm_extraction_config = optional(object({<br/>        definition                 = string<br/>        llm_extraction_instruction = optional(string)<br/>        validation = optional(object({<br/>          number_validation = optional(object({<br/>            min_value = optional(number)<br/>            max_value = optional(number)<br/>          }))<br/>          string_list_validation = optional(object({<br/>            allowed_values = optional(list(string))<br/>            max_items      = optional(number)<br/>          }))<br/>          string_validation = optional(object({<br/>            allowed_values = list(string)<br/>          }))<br/>        }))<br/>      }))<br/>    })), [])<br/>  }))</pre> | `{}` | no |
+| <a name="input_stream_delivery_resources"></a> [stream\_delivery\_resources](#input\_stream\_delivery\_resources) | Kinesis data stream that gets an event when a long-term memory record changes. `level` is `METADATA_ONLY` or `FULL_CONTENT`. If you remove this input, AWS can continue to send records. See the module README | <pre>object({<br/>    kinesis = object({<br/>      data_stream_arn = string<br/>      level           = optional(string, "METADATA_ONLY")<br/>    })<br/>  })</pre> | `null` | no |
 | <a name="input_tags"></a> [tags](#input\_tags) | A map of tags to add to all resources | `map(string)` | `{}` | no |
 | <a name="input_timeouts"></a> [timeouts](#input\_timeouts) | Create, update and delete timeouts of the memory and its strategies | <pre>object({<br/>    create = optional(string)<br/>    update = optional(string)<br/>    delete = optional(string)<br/>  })</pre> | `null` | no |
 

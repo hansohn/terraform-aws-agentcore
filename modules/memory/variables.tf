@@ -73,7 +73,7 @@ variable "indexed_keys" {
 }
 
 variable "stream_delivery_resources" {
-  description = "Kinesis data stream that gets an event when a long-term memory record changes. `level` is `METADATA_ONLY` or `FULL_CONTENT`"
+  description = "Kinesis data stream that gets an event when a long-term memory record changes. `level` is `METADATA_ONLY` or `FULL_CONTENT`. If you remove this input, AWS can continue to send records. See the module README"
   type = object({
     kinesis = object({
       data_stream_arn = string
@@ -103,7 +103,7 @@ variable "timeouts" {
 ################################################################################
 
 variable "strategies" {
-  description = "A map of strategies that turn events into long-term memory. The key is the default `name`. `type` is `SEMANTIC`, `SUMMARIZATION`, `USER_PREFERENCE`, `EPISODIC` or `CUSTOM`, with at most one of each built-in type. By default, a `SUMMARIZATION` strategy stores records for each session, and the other types for each actor. The reflections of an `EPISODIC` strategy use its `namespace_templates` by default"
+  description = "A map of strategies that turn events into long-term memory. The key is the default `name`. `type` is `SEMANTIC`, `SUMMARIZATION`, `USER_PREFERENCE`, `EPISODIC` or `CUSTOM`, with at most one of each built-in type. By default, a `SUMMARIZATION` strategy stores records for each session, and the other types for each actor. The reflections of an `EPISODIC` strategy use its `namespace_templates` by default. To rename a key, use a `moved` block"
   type = map(object({
     name                = optional(string)
     description         = optional(string)
@@ -175,6 +175,11 @@ variable "strategies" {
   }
 
   validation {
+    condition     = length(var.strategies) <= 6
+    error_message = "A memory can have at most 6 strategies."
+  }
+
+  validation {
     condition     = length(distinct([for k, v in var.strategies : v.name != null ? v.name : k])) == length(var.strategies)
     error_message = "Each strategy must have a different name."
   }
@@ -239,6 +244,14 @@ variable "strategies" {
   }
 
   validation {
+    condition = alltrue([
+      for v in values(var.strategies) :
+      length(try(v.reflection_configuration.namespace_templates, ["default"])) == 1 && length(try(v.configuration.reflection.namespace_templates, ["default"])) == 1
+    ])
+    error_message = "The `namespace_templates` of reflections must have exactly one template."
+  }
+
+  validation {
     condition     = alltrue([for v in values(var.strategies) : v.reflection_configuration == null || v.type == "EPISODIC"])
     error_message = "`reflection_configuration` is valid only for an `EPISODIC` strategy."
   }
@@ -255,7 +268,7 @@ variable "create_resource_policy" {
 }
 
 variable "resource_policy_statements" {
-  description = "A map of IAM policy [statements](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document#statement) for the resource policy. The key is the default `sid`, so use only letters and numbers. The resource is always the memory. Include the callers in your own account"
+  description = "A map of IAM policy [statements](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document#statement) for the resource policy. The key is the default `sid`, so use only letters and numbers. The resource is always the memory"
   type = map(object({
     sid     = optional(string)
     actions = list(string)
