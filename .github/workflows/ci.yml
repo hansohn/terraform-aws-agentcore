@@ -96,7 +96,7 @@ jobs:
       - name: Build Matrix
         id: matrix
         run: |
-          # Every directory with a versions.tf: the module root and examples.
+          # Every directory with a versions.tf: submodules, examples and wrappers.
           dirs=$(find . -name versions.tf -not -path '*/.terraform/*' -exec dirname {} \; \
             | sort | jq -R . | jq -sc .)
           echo "directories=${dirs}" >> "$GITHUB_OUTPUT"
@@ -129,22 +129,29 @@ jobs:
           terraform validate
 
       - name: Lint
+        # Generated wrappers declare the provider without using it directly.
+        if: ${{ !startsWith(matrix.directory, './wrappers') }}
         run: |
           tflint --init
           tflint --chdir="${DIRECTORY}" --config="${GITHUB_WORKSPACE}/.tflint.hcl"
         env:
           DIRECTORY: ${{ matrix.directory }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # tflint downloads its plugin from the GitHub API, which limits anonymous requests.
+          GITHUB_TOKEN: ${{ github.token }}
 
       - name: Test
-        if: ${{ !startsWith(matrix.directory, './examples/') }}
+        if: ${{ !startsWith(matrix.directory, './wrappers') }}
         working-directory: ${{ matrix.directory }}
-        run: terraform test
+        run: |
+          if [ -d tests ]; then
+            terraform test
+          fi
 
       - name: Terraform Docs
-        if: ${{ !startsWith(matrix.directory, './examples/') }}
+        if: ${{ startsWith(matrix.directory, './modules/') }}
         run: |
           terraform-docs \
+            --config "${GITHUB_WORKSPACE}/.terraform-docs.yml" \
             --output-check \
             --output-file README.md \
             --output-mode inject \
@@ -152,6 +159,24 @@ jobs:
             "${DIRECTORY}"
         env:
           DIRECTORY: ${{ matrix.directory }}
+
+  wrappers:
+    name: Wrappers
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      image: hansohn/terraform-aws:1.17.3
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check Wrappers
+        run: |
+          # The container user does not own the workspace, so Git rejects it by default.
+          git config --global --add safe.directory "${GITHUB_WORKSPACE}"
+          make wrappers/check
 
   compat:
     name: Minimum Terraform
@@ -176,7 +201,7 @@ jobs:
     name: Slack
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [lint, security, validate, compat]
+    needs: [lint, security, validate, wrappers, compat]
     if: ${{ always() && github.event_name != 'pull_request' }}
     permissions:
       actions: read
