@@ -43,8 +43,8 @@ names). For guardrails, inference profiles and knowledge bases, use
 | Module | Purpose | Status |
 | ------ | ------- | ------ |
 | [runtime](modules/runtime) | Hosts your agent from a container image or a ZIP file, with endpoints, JWT authorization and a least-privilege role | Available |
+| [memory](modules/memory) | Short-term memory, and strategies for long-term memory | Available |
 | gateway | Tools, targets and routing rules | Planned for v0.1 |
-| memory | Short-term and long-term memory | Planned for v0.1 |
 | identity | Workload identities, API keys and OAuth providers | Planned for v0.1 |
 | harness | Agent that AWS runs from configuration | Planned for v0.2 |
 | policy | Rules for what agents can do | Planned for v0.2 |
@@ -79,9 +79,26 @@ module "runtime" {
 }
 ```
 
+### Memory
+
+```hcl
+module "memory" {
+  source  = "hansohn/agentcore/aws//modules/memory"
+  version = "~> 0.1.0"
+
+  name = "support"
+
+  strategies = {
+    facts     = { type = "SEMANTIC" }
+    summaries = { type = "SUMMARIZATION" }
+  }
+}
+```
+
 ## Examples
 
 - [Runtime](examples/runtime) - A Python agent that runs from a ZIP file, with an extra endpoint
+- [Memory](examples/memory) - Short-term memory with three built-in strategies
 
 ## Development
 
