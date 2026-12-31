@@ -77,7 +77,7 @@ We welcome various types of contributions:
 
 1. Create a new branch from `main`:
    ```bash
-   git checkout -b <type>/<short-description>   # e.g. feat/add-bucket-policy
+   git checkout -b <type>/<short-description>   # e.g. feat/add-gateway
    ```
 
 2. Make your changes following our [coding standards](#coding-standards)
