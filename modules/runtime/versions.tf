@@ -4,7 +4,11 @@ terraform {
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = ">= 6.0"
+      version = ">= 6.68"
     }
+  }
+
+  provider_meta "aws" {
+    user_agent = ["github.com/hansohn/terraform-aws-agentcore"]
   }
 }

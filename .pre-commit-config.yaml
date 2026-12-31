@@ -1,0 +1,30 @@
+---
+# Optional local hooks, matching the terraform-aws-modules hook set.
+# CI runs the equivalent checks through `make`, so pre-commit is not required.
+repos:
+  - repo: https://github.com/antonbabenko/pre-commit-terraform
+    rev: dffa0ea7d094c199ffff7baa428deaf423d1a700  # frozen: v1.109.6
+    hooks:
+      - id: terraform_fmt
+      - id: terraform_wrapper_module_for_each
+        # `make wrappers` runs this hook and then corrects its README output.
+        # At commit time, the raw output would replace the corrected files.
+        stages: [manual]
+        args:
+          - '--args=--module-repo-org=hansohn'
+          - '--args=--module-repo-shortname=agentcore'
+      - id: terraform_docs
+        args:
+          - '--args=--config=__GIT_WORKING_DIR__/.terraform-docs.yml'
+      - id: terraform_tflint
+        # Generated wrappers declare the provider without using it directly.
+        exclude: ^wrappers/
+        args:
+          - '--args=--config=__GIT_WORKING_DIR__/.tflint.hcl'
+      - id: terraform_validate
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
+    hooks:
+      - id: check-merge-conflict
+      - id: end-of-file-fixer
+      - id: trailing-whitespace

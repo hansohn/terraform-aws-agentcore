@@ -17,6 +17,9 @@ export AWS_PROFILE ?= unknown
 export AWS_DEFAULT_REGION ?= us-west-2
 export REPO_NAME := $(shell basename ${PWD})
 
+MODULE_DIRS  := $(patsubst %/,%,$(sort $(dir $(wildcard modules/*/versions.tf))))
+EXAMPLE_DIRS := $(patsubst %/,%,$(sort $(dir $(wildcard examples/*/versions.tf))))
+
 DOCKER_IMAGE ?= hansohn/terraform-aws
 DOCKER_TAG   ?= latest
 DOCKER_PULL  ?= always
@@ -27,6 +30,8 @@ DOCKER_ARGS += --tty
 DOCKER_ARGS += --rm
 DOCKER_ARGS += --env AWS_PROFILE --env AWS_DEFAULT_REGION
 DOCKER_ARGS += --env REPO_NAME
+# Git rejects the mounted repo when root does not own it, and pre-commit needs Git.
+DOCKER_ARGS += --env GIT_CONFIG_COUNT=1 --env GIT_CONFIG_KEY_0=safe.directory --env GIT_CONFIG_VALUE_0=/app
 DOCKER_ARGS += --workdir /app
 DOCKER_ARGS += --volume ${PWD}:/app
 DOCKER_ARGS += --volume ${HOME}/.aws:/root/.aws
@@ -104,33 +109,81 @@ lint: lint/yaml lint/actions lint/terraform
 # docs
 #-------------------------------------------------------------------------------
 
-## Generate the terraform-docs section of the README
+## Generate the terraform-docs section of every submodule README
 docs:
 	@command -v terraform-docs > /dev/null 2>&1 || (echo "[ERROR] terraform-docs is not installed." && exit 1)
-	@terraform-docs markdown table --output-file README.md --output-mode inject .
+	@set -e; for dir in $(MODULE_DIRS); do \
+		echo "[INFO] Generating docs for '$$dir'."; \
+		terraform-docs --config "$(PROJECT_PATH)/.terraform-docs.yml" markdown table --output-file README.md --output-mode inject "$$dir"; \
+	done
 .PHONY: docs
 
-## Check that the README terraform-docs section is current
+## Check that every submodule README terraform-docs section is current
 docs/check:
 	@command -v terraform-docs > /dev/null 2>&1 || (echo "[ERROR] terraform-docs is not installed." && exit 1)
-	@terraform-docs markdown table --output-check --output-file README.md --output-mode inject .
+	@set -e; for dir in $(MODULE_DIRS); do \
+		echo "[INFO] Checking docs for '$$dir'."; \
+		terraform-docs --config "$(PROJECT_PATH)/.terraform-docs.yml" markdown table --output-check --output-file README.md --output-mode inject "$$dir"; \
+	done
 .PHONY: docs/check
+
+#-------------------------------------------------------------------------------
+# wrappers
+#-------------------------------------------------------------------------------
+
+## Generate the wrapper of every submodule
+wrappers:
+	@command -v pre-commit > /dev/null 2>&1 || (echo "[ERROR] pre-commit is not installed." && exit 1)
+	@command -v hcledit > /dev/null 2>&1 || (echo "[ERROR] hcledit is not installed." && exit 1)
+	@echo "[INFO] Generating wrappers in '$(REPO_NAME)'."
+	@# pre-commit also fails when a hook changes a file, which is the purpose here.
+	@if ! out="$$(pre-commit run terraform_wrapper_module_for_each --all-files --hook-stage manual 2>&1)"; then \
+		if ! grep -q 'files were modified by this hook' <<< "$$out" || grep -q '^- exit code:' <<< "$$out"; then \
+			echo "$$out"; echo "[ERROR] The wrapper hook failed."; exit 1; \
+		fi; \
+	fi
+	@# The hook template has an S3 example and assumes that the default branch is master.
+	@perl -0pi -e 's/\n+## Example: Manage multiple S3 buckets.*\z/\n/s; s/\?ref=master"/?ref=main"/g' wrappers/*/README.md
+.PHONY: wrappers
+
+## Check that every wrapper is current
+wrappers/check:
+	@set -e; before="$$(mktemp -d)"; trap 'rm -rf "$$before"' EXIT; \
+	cp -R wrappers "$$before/"; \
+	$(MAKE) --no-print-directory wrappers; \
+	if ! diff -r -x .terraform -x .terraform.lock.hcl "$$before/wrappers" wrappers; then \
+		echo "[ERROR] The wrappers were not current. Commit the regenerated files."; exit 1; \
+	fi
+.PHONY: wrappers/check
 
 #-------------------------------------------------------------------------------
 # test
 #-------------------------------------------------------------------------------
 
-## Validate the module and run terraform test
+## Validate every submodule and run its terraform tests
 test:
 	@command -v terraform > /dev/null 2>&1 || (echo "[ERROR] terraform is not installed." && exit 1)
-	@echo "[INFO] Testing '$(REPO_NAME)'."
-	@terraform init -backend=false -input=false > /dev/null
-	@terraform validate
-	@terraform test
+	@set -e; for dir in $(MODULE_DIRS); do \
+		echo "[INFO] Testing '$$dir'."; \
+		terraform -chdir="$$dir" init -backend=false -input=false > /dev/null; \
+		terraform -chdir="$$dir" validate; \
+		if [ -d "$$dir/tests" ]; then terraform -chdir="$$dir" test; fi; \
+	done
 .PHONY: test
 
-## Run all linters, the docs check and tests
-all: lint docs/check test
+## Validate every example and run its mocked tests (downloads registry modules)
+validate/examples:
+	@command -v terraform > /dev/null 2>&1 || (echo "[ERROR] terraform is not installed." && exit 1)
+	@set -e; for dir in $(EXAMPLE_DIRS); do \
+		echo "[INFO] Validating '$$dir'."; \
+		terraform -chdir="$$dir" init -backend=false -input=false > /dev/null; \
+		terraform -chdir="$$dir" validate; \
+		if [ -d "$$dir/tests" ]; then terraform -chdir="$$dir" test; fi; \
+	done
+.PHONY: validate/examples
+
+## Run all linters, the docs check, tests and example validation
+all: lint docs/check test validate/examples
 .PHONY: all
 
 #-------------------------------------------------------------------------------
