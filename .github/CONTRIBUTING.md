@@ -89,7 +89,7 @@ We welcome various types of contributions:
 
 4. Commit your changes using [Conventional Commits](https://www.conventionalcommits.org/):
    ```bash
-   git commit -m "feat: add bucket policy support"
+   git commit -m "feat: add gateway submodule"
    ```
 
 5. Push to your fork and submit a pull request
@@ -182,7 +182,7 @@ All pull requests automatically run:
    - Update documentation if needed
 
 2. **PR Title and Description:**
-   - Use a [Conventional Commits](https://www.conventionalcommits.org/) title (e.g. `feat: add bucket policy support`). CI checks it.
+   - Use a [Conventional Commits](https://www.conventionalcommits.org/) title (e.g. `feat: add gateway submodule`). CI checks it.
    - Follow the PR template structure (what, why, references)
    - Link related issues using `closes #123` or `relates to #456`
 
