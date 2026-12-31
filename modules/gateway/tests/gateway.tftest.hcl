@@ -83,7 +83,7 @@ run "defaults" {
 
   assert {
     condition     = one([for c in data.aws_iam_policy_document.assume_role[0].statement[0].condition : one(c.values) if c.variable == "aws:SourceArn"]) == "arn:aws:bedrock-agentcore:us-east-1:123456789012:gateway/tools-*"
-    error_message = "Only this gateway should be able to use the role."
+    error_message = "Only gateways with this name should be able to use the role."
   }
 }
 
@@ -262,6 +262,41 @@ run "http_targets_and_rules" {
   assert {
     condition     = length(aws_bedrockagentcore_gateway_rule.this["default"].condition) == 0 && aws_bedrockagentcore_gateway_rule.this["default"].action[0].route_to_target[0].static_route[0].target_name == "blue"
     error_message = "A rule without conditions should match all requests."
+  }
+}
+
+run "protocol_before" {
+  command = apply
+}
+
+run "protocol_change_replaces_gateway" {
+  command = apply
+
+  variables {
+    protocol_type = null
+  }
+
+  assert {
+    condition     = output.gateway_arn != null && terraform_data.protocol_type[0].output == null && aws_bedrockagentcore_gateway.this[0].protocol_type != "MCP"
+    error_message = "A change to `protocol_type` should replace the gateway."
+  }
+}
+
+run "schema_edge_cases" {
+  command = apply
+
+  variables {
+    targets = {
+      a = { target_configuration = { mcp = { lambda = { lambda_arn = "arn:aws:lambda:us-east-1:123456789012:function:orders", tool_schema = { inline_payload = [{ name = "get", description = "Gets", input_schema = jsonencode({ type = "object", required = [], properties = { n = { type = "object", properties = { m = { type = "object", properties = { x = { type = "string" } }, required = [] }, e = { type = "object", properties = {} } } } } }) }] } } } } }
+      b = { target_configuration = { mcp = { lambda = { lambda_arn = "arn:aws:lambda:us-east-1:123456789012:function:orders", tool_schema = { inline_payload = [{ name = "get", description = "Gets", input_schema = jsonencode({ type = "object" }) }] } } } } }
+    }
+  }
+
+  assert {
+    condition = {
+      for p in one(aws_bedrockagentcore_gateway_target.this["a"].target_configuration[0].mcp[0].lambda[0].tool_schema[0].inline_payload[0].input_schema[0].property).property : p.name => try(jsondecode(p.properties_json), null)
+    } == { m = { properties = { x = { type = "string" } } }, e = null }
+    error_message = "Empty values should not be sent, because the provider reads them back as missing."
   }
 }
 
@@ -546,16 +581,6 @@ run "rejects_schema_that_is_not_object" {
   expect_failures = [var.targets]
 }
 
-run "rejects_schema_with_enum" {
-  command = plan
-
-  variables {
-    targets = { a = { target_configuration = { mcp = { lambda = { lambda_arn = "arn:aws:lambda:us-east-1:123456789012:function:orders", tool_schema = { inline_payload = [{ name = "get", description = "Gets", input_schema = jsonencode({ type = "object", properties = { id = { type = "string", enum = ["a"] } } }) }] } } } } } }
-  }
-
-  expect_failures = [var.targets]
-}
-
 run "rejects_private_endpoint_without_authorizer" {
   command = plan
 
@@ -637,4 +662,138 @@ run "rejects_missing_role" {
   }
 
   expect_failures = [var.iam_role_arn]
+}
+
+run "rejects_schema_with_enum" {
+  command = plan
+
+  variables {
+    targets = { a = { target_configuration = { mcp = { lambda = { lambda_arn = "arn:aws:lambda:us-east-1:123456789012:function:orders", tool_schema = { inline_payload = [{ name = "get", description = "Gets", input_schema = jsonencode({ type = "object", properties = { id = { type = "string", enum = ["a"] } } }) }] } } } } } }
+  }
+
+  expect_failures = [aws_bedrockagentcore_gateway_target.this]
+}
+
+run "rejects_schema_with_nested_enum" {
+  command = plan
+
+  variables {
+    targets = { a = { target_configuration = { mcp = { lambda = { lambda_arn = "arn:aws:lambda:us-east-1:123456789012:function:orders", tool_schema = { inline_payload = [{ name = "get", description = "Gets", input_schema = jsonencode({ type = "object", properties = { tags = { type = "array", items = { type = "string", enum = ["a"] } } } }) }] } } } } } }
+  }
+
+  expect_failures = [aws_bedrockagentcore_gateway_target.this]
+}
+
+run "rejects_schema_with_deep_enum" {
+  command = plan
+
+  variables {
+    targets = { a = { target_configuration = { mcp = { lambda = { lambda_arn = "arn:aws:lambda:us-east-1:123456789012:function:orders", tool_schema = { inline_payload = [{ name = "get", description = "Gets", input_schema = jsonencode({ type = "object", properties = { f = { type = "object", properties = { g = { type = "object", properties = { h = { type = "string", enum = ["a"] } } } } } } }) }] } } } } } }
+  }
+
+  expect_failures = [aws_bedrockagentcore_gateway_target.this]
+}
+
+run "rejects_schema_without_type" {
+  command = plan
+
+  variables {
+    targets = { a = { target_configuration = { mcp = { lambda = { lambda_arn = "arn:aws:lambda:us-east-1:123456789012:function:orders", tool_schema = { inline_payload = [{ name = "get", description = "Gets", input_schema = jsonencode({ type = "object", properties = { id = { description = "x" } } }) }] } } } } } }
+  }
+
+  expect_failures = [aws_bedrockagentcore_gateway_target.this]
+}
+
+run "rejects_schema_with_unknown_required" {
+  command = plan
+
+  variables {
+    targets = { a = { target_configuration = { mcp = { lambda = { lambda_arn = "arn:aws:lambda:us-east-1:123456789012:function:orders", tool_schema = { inline_payload = [{ name = "get", description = "Gets", input_schema = jsonencode({ type = "object", properties = { order_id = { type = "string" } }, required = ["order_ID"] }) }] } } } } } }
+  }
+
+  expect_failures = [aws_bedrockagentcore_gateway_target.this]
+}
+
+run "rejects_schema_with_deep_empty_required" {
+  command = plan
+
+  variables {
+    targets = { a = { target_configuration = { mcp = { lambda = { lambda_arn = "arn:aws:lambda:us-east-1:123456789012:function:orders", tool_schema = { inline_payload = [{ name = "get", description = "Gets", input_schema = jsonencode({ type = "object", properties = { f = { type = "object", properties = { g = { type = "object", properties = { h = { type = "object", required = [] } } } } } } }) }] } } } } } }
+  }
+
+  expect_failures = [aws_bedrockagentcore_gateway_target.this]
+}
+
+run "rejects_schema_that_is_too_deep" {
+  command = plan
+
+  variables {
+    targets = { a = { target_configuration = { mcp = { lambda = { lambda_arn = "arn:aws:lambda:us-east-1:123456789012:function:orders", tool_schema = { inline_payload = [{ name = "get", description = "Gets", input_schema = jsonencode({ type = "object", properties = { a = { type = "array", items = { type = "array", items = { type = "array", items = { type = "array", items = { type = "array", items = { type = "array", items = { type = "string" } } } } } } } } }) }] } } } } } }
+  }
+
+  expect_failures = [aws_bedrockagentcore_gateway_target.this]
+}
+
+run "rejects_api_key_on_runtime" {
+  command = plan
+
+  variables {
+    protocol_type = null
+    targets       = { a = { target_configuration = { http = { agentcore_runtime = { arn = "arn:aws:bedrock-agentcore:us-east-1:123456789012:runtime/support-abc" } } }, credential_provider_configuration = { api_key = { provider_arn = "arn:aws:bedrock-agentcore:us-east-1:123456789012:token-vault/default/apikeycredentialprovider/a" } } } }
+  }
+
+  expect_failures = [var.targets]
+}
+
+run "rejects_oauth_on_inference" {
+  command = plan
+
+  variables {
+    protocol_type = null
+    targets       = { a = { target_configuration = { inference = { connector = { connector_id = "openai" } } }, credential_provider_configuration = { oauth = { provider_arn = "arn:aws:bedrock-agentcore:us-east-1:123456789012:token-vault/default/oauth2credentialprovider/a", scopes = [] } } } }
+  }
+
+  expect_failures = [var.targets]
+}
+
+run "rejects_oauth_on_api_gateway" {
+  command = plan
+
+  variables {
+    targets = { a = { target_configuration = { mcp = { api_gateway = { rest_api_id = "a", stage = "b", tool_filters = [{ filter_path = "/*", methods = ["GET"] }] } } }, credential_provider_configuration = { oauth = { provider_arn = "arn:aws:bedrock-agentcore:us-east-1:123456789012:token-vault/default/oauth2credentialprovider/a", scopes = [] } } } }
+  }
+
+  expect_failures = [var.targets]
+}
+
+run "rejects_api_key_on_smithy" {
+  command = plan
+
+  variables {
+    targets = { a = { target_configuration = { mcp = { smithy_model = { inline_payload = "{}" } } }, credential_provider_configuration = { api_key = { provider_arn = "arn:aws:bedrock-agentcore:us-east-1:123456789012:token-vault/default/apikeycredentialprovider/a" } } } }
+  }
+
+  expect_failures = [var.targets]
+}
+
+run "rejects_caller_credentials_with_no_authorizer" {
+  command = plan
+
+  variables {
+    protocol_type   = null
+    authorizer_type = "NONE"
+    targets         = { a = { target_configuration = { http = { agentcore_runtime = { arn = "arn:aws:bedrock-agentcore:us-east-1:123456789012:runtime/support-abc" } } }, credential_provider_configuration = { caller_iam_credentials = { service = "bedrock-agentcore" } } } }
+  }
+
+  expect_failures = [var.targets]
+}
+
+run "rejects_service_on_lambda" {
+  command = plan
+
+  variables {
+    targets = { a = { target_configuration = { mcp = { lambda = { lambda_arn = "arn:aws:lambda:us-east-1:123456789012:function:orders", tool_schema = { inline_payload = [{ name = "get", description = "Gets", input_schema = jsonencode({ type = "object" }) }] } } } }, credential_provider_configuration = { gateway_iam_role = { service = "lambda" } } } }
+  }
+
+  expect_failures = [var.targets]
 }

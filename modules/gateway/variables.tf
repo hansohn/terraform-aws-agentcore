@@ -38,7 +38,7 @@ variable "description" {
 }
 
 variable "protocol_type" {
-  description = "Protocol of the gateway. `MCP` combines all targets into one MCP server and accepts only `mcp` targets. Set `null` to also use `http` and `inference` targets"
+  description = "Protocol of the gateway. `MCP` combines all targets into one MCP server and accepts only `mcp` targets. Set `null` to also use `http` and `inference` targets. Changing this forces a new gateway"
   type        = string
   default     = "MCP"
 
@@ -200,7 +200,7 @@ variable "timeouts" {
 ################################################################################
 
 variable "targets" {
-  description = "A map of targets to create. The key is the default `name`. Each entry sets one type of target. `gateway_iam_role`, `api_key`, `oauth`, `caller_iam_credentials` or `jwt_passthrough` is how the gateway signs in to the target, and a Lambda function uses `gateway_iam_role` by default. `input_schema` and `output_schema` are JSON Schema strings. `secret_arn` only sets the permissions of the IAM role. See the module README for examples"
+  description = "A map of targets to create. The key is the default `name`. Each entry sets one type of target. `gateway_iam_role`, `api_key`, `oauth`, `caller_iam_credentials` or `jwt_passthrough` is how the gateway signs in to the target, and a Lambda function uses `gateway_iam_role` by default. `input_schema` and `output_schema` are JSON Schema strings. `secret_arn` lets the IAM role read the secret of the credential. Set it, unless `source_iam_role_policy_documents` allows that. See the module README for examples"
   type = map(object({
     name        = optional(string)
     description = optional(string)
@@ -402,18 +402,38 @@ variable "targets" {
   }
 
   validation {
-    condition     = alltrue([for v in values(var.targets) : v.credential_provider_configuration != null || !anytrue([try(v.target_configuration.http.agentcore_runtime, null) != null, try(v.target_configuration.inference.connector, null) != null, try(v.target_configuration.inference.provider, null) != null, try(v.target_configuration.mcp.smithy_model, null) != null])])
+    condition = alltrue(flatten([for v in values(var.targets) : [
+      for kind in ["http.agentcore_runtime", "inference.connector", "inference.provider", "mcp.smithy_model"] :
+      try(v.target_configuration[split(".", kind)[0]][split(".", kind)[1]], null) == null || v.credential_provider_configuration != null
+    ]]))
     error_message = "An `agentcore_runtime`, `inference` or `smithy_model` target requires `credential_provider_configuration`."
   }
 
+  # From https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-outbound-auth.html
   validation {
-    condition     = alltrue([for v in values(var.targets) : v.credential_provider_configuration == null || try(v.target_configuration.mcp.lambda, null) == null || try(v.credential_provider_configuration.gateway_iam_role, null) != null])
-    error_message = "A `lambda` target supports only `gateway_iam_role`."
+    condition = alltrue(flatten([for v in values(var.targets) : [
+      for kind, allowed in {
+        "http.agentcore_runtime" = ["caller_iam_credentials", "gateway_iam_role", "jwt_passthrough", "oauth"]
+        "inference.connector"    = ["api_key", "gateway_iam_role"]
+        "inference.provider"     = ["api_key", "gateway_iam_role"]
+        "mcp.api_gateway"        = ["api_key", "gateway_iam_role"]
+        "mcp.connector"          = ["api_key", "gateway_iam_role", "oauth"]
+        "mcp.lambda"             = ["gateway_iam_role"]
+        "mcp.mcp_server"         = ["api_key", "gateway_iam_role", "oauth"]
+        "mcp.open_api_schema"    = ["api_key", "gateway_iam_role", "oauth"]
+        "mcp.smithy_model"       = ["gateway_iam_role", "oauth"]
+        } : [
+        for name in ["api_key", "caller_iam_credentials", "gateway_iam_role", "jwt_passthrough", "oauth"] :
+        try(v.target_configuration[split(".", kind)[0]][split(".", kind)[1]], null) == null ||
+        try(v.credential_provider_configuration[name], null) == null || contains(allowed, name)
+      ]
+    ]]))
+    error_message = "This type of target does not support this type of credential. See the table in the module README."
   }
 
   validation {
-    condition     = alltrue([for v in values(var.targets) : try(v.target_configuration.http, null) != null || !(try(v.credential_provider_configuration.caller_iam_credentials, null) != null || try(v.credential_provider_configuration.jwt_passthrough, null) != null)])
-    error_message = "Only `http` targets support `caller_iam_credentials` and `jwt_passthrough`."
+    condition     = alltrue([for v in values(var.targets) : try(v.credential_provider_configuration.caller_iam_credentials, null) != null ? contains(["AWS_IAM", "AUTHENTICATE_ONLY"], var.authorizer_type) : true])
+    error_message = "`caller_iam_credentials` requires `authorizer_type` `AWS_IAM` or `AUTHENTICATE_ONLY`."
   }
 
   validation {
@@ -424,6 +444,14 @@ variable "targets" {
   validation {
     condition     = alltrue([for v in values(var.targets) : try(v.credential_provider_configuration.gateway_iam_role, null) != null && (try(v.target_configuration.mcp.mcp_server, null) != null || try(v.target_configuration.mcp.open_api_schema, null) != null) ? v.credential_provider_configuration.gateway_iam_role.service != null : true])
     error_message = "`gateway_iam_role` requires `service` for an `mcp_server` or `open_api_schema` target, such as `bedrock-agentcore` or `execute-api`."
+  }
+
+  validation {
+    condition = alltrue(flatten([for v in values(var.targets) : [
+      for kind in ["api_gateway", "connector", "lambda", "smithy_model"] :
+      try(v.target_configuration.mcp[kind], null) == null || try(v.credential_provider_configuration.gateway_iam_role.service, null) == null
+    ]]))
+    error_message = "`gateway_iam_role` does not accept `service` for an `api_gateway`, `connector`, `lambda` or `smithy_model` target."
   }
 
   validation {
@@ -449,17 +477,6 @@ variable "targets" {
   validation {
     condition     = alltrue(flatten([for v in values(var.targets) : [for s in flatten([for t in try(v.target_configuration.mcp.lambda.tool_schema.inline_payload, []) : [t.input_schema, t.output_schema]]) : s == null ? true : try(jsondecode(s).type, "") == "object"]]))
     error_message = "Each `input_schema` and `output_schema` must be a JSON Schema with `type` `object`. Use `jsonencode`."
-  }
-
-  # The AWS provider ignores other keywords, so the agent would not see them.
-  validation {
-    condition = alltrue(flatten([for v in values(var.targets) : [
-      for s in flatten([for t in try(v.target_configuration.mcp.lambda.tool_schema.inline_payload, []) : [t.input_schema, t.output_schema]]) : s == null ? [true] : [
-        for d in concat([try(jsondecode(s), {})], [for p in try(values(jsondecode(s).properties), []) : p]) :
-        length(setsubtract(keys(d), ["description", "items", "properties", "required", "type"])) == 0
-      ]
-    ]]))
-    error_message = "AWS supports only `type`, `description`, `properties`, `required` and `items` in a tool schema. Put other rules, such as the values of an `enum`, in the `description`."
   }
 
   validation {
@@ -553,7 +570,7 @@ variable "create_resource_policy" {
 }
 
 variable "resource_policy_statements" {
-  description = "A map of IAM policy [statements](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document#statement) for the resource policy. The key is the default `sid`, so use only letters and numbers. The resource is always the gateway. Unless `authorizer_type` is `AWS_IAM`, the principal must be `*`"
+  description = "A map of IAM policy [statements](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document#statement) for the resource policy. The key is the default `sid`, so use only letters and numbers. The resource is always the gateway. With `authorizer_type` `CUSTOM_JWT`, the principal must be `*`"
   type = map(object({
     sid     = optional(string)
     actions = optional(list(string), ["bedrock-agentcore:InvokeGateway"])

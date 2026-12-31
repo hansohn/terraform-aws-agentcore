@@ -234,13 +234,46 @@ resource "aws_bedrockagentcore_gateway" "this" {
 
   tags = var.tags
 
+  lifecycle {
+    replace_triggered_by = [terraform_data.protocol_type]
+  }
+
   # AWS checks the role when it creates the gateway, so the policy must exist first.
   depends_on = [aws_iam_role_policy.this]
+}
+
+# The AWS provider ignores a change of `protocol_type` to `null`, so a change replaces the gateway.
+resource "terraform_data" "protocol_type" {
+  count = var.create ? 1 : 0
+
+  input = var.protocol_type
 }
 
 ################################################################################
 # Gateway Target
 ################################################################################
+
+locals {
+  # Every schema in the tool schemas of a target, by depth: the root, its properties and items, and so on.
+  schemas_0 = { for k, v in local.targets : k => [
+    for s in flatten([for t in try(v.target_configuration.mcp.lambda.tool_schema.inline_payload, []) : [t.input_schema, t.output_schema]]) :
+    jsondecode(s) if s != null
+  ] }
+  schemas_1 = { for k, v in local.schemas_0 : k => flatten([for s in v : concat(try(values(s.properties), []), [for i in [try(s.items, null)] : i if i != null])]) }
+  schemas_2 = { for k, v in local.schemas_1 : k => flatten([for s in v : concat(try(values(s.properties), []), [for i in [try(s.items, null)] : i if i != null])]) }
+  schemas_3 = { for k, v in local.schemas_2 : k => flatten([for s in v : concat(try(values(s.properties), []), [for i in [try(s.items, null)] : i if i != null])]) }
+  schemas_4 = { for k, v in local.schemas_3 : k => flatten([for s in v : concat(try(values(s.properties), []), [for i in [try(s.items, null)] : i if i != null])]) }
+  schemas_5 = { for k, v in local.schemas_4 : k => flatten([for s in v : concat(try(values(s.properties), []), [for i in [try(s.items, null)] : i if i != null])]) }
+  schemas_6 = { for k, v in local.schemas_5 : k => flatten([for s in v : concat(try(values(s.properties), []), [for i in [try(s.items, null)] : i if i != null])]) }
+  schemas_7 = { for k, v in local.schemas_6 : k => flatten([for s in v : concat(try(values(s.properties), []), [for i in [try(s.items, null)] : i if i != null])]) }
+
+  schemas = { for k, v in local.targets : k => concat(
+    local.schemas_0[k], local.schemas_1[k], local.schemas_2[k], local.schemas_3[k], local.schemas_4[k], local.schemas_5[k], local.schemas_6[k],
+  ) }
+
+  # The provider reads these levels back without empty values, so it fails after the apply if there are any.
+  schemas_deep = { for k, v in local.targets : k => concat(local.schemas_3[k], local.schemas_4[k], local.schemas_5[k], local.schemas_6[k]) }
+}
 
 resource "aws_bedrockagentcore_gateway_target" "this" {
   for_each = local.targets
@@ -504,7 +537,7 @@ resource "aws_bedrockagentcore_gateway_target" "this" {
                               description     = try(leaf.value.description, null)
                               required        = contains(try(property.value.required, []), leaf.key)
                               items_json      = can(leaf.value.items) ? jsonencode(leaf.value.items) : null
-                              properties_json = can(leaf.value.properties) ? jsonencode({ for k in ["properties", "required"] : k => leaf.value[k] if can(leaf.value[k]) }) : null
+                              properties_json = length(try(leaf.value.properties, {})) > 0 ? jsonencode({ for k in ["properties", "required"] : k => leaf.value[k] if length(try(leaf.value[k], [])) > 0 }) : null
                             }
                           }
 
@@ -525,7 +558,7 @@ resource "aws_bedrockagentcore_gateway_target" "this" {
                                   description     = try(leaf.value.description, null)
                                   required        = contains(try(items.value.required, []), leaf.key)
                                   items_json      = can(leaf.value.items) ? jsonencode(leaf.value.items) : null
-                                  properties_json = can(leaf.value.properties) ? jsonencode({ for k in ["properties", "required"] : k => leaf.value[k] if can(leaf.value[k]) }) : null
+                                  properties_json = length(try(leaf.value.properties, {})) > 0 ? jsonencode({ for k in ["properties", "required"] : k => leaf.value[k] if length(try(leaf.value[k], [])) > 0 }) : null
                                 }
                               }
 
@@ -537,7 +570,7 @@ resource "aws_bedrockagentcore_gateway_target" "this" {
                                   type            = leaf.value.type
                                   description     = try(leaf.value.description, null)
                                   items_json      = can(leaf.value.items) ? jsonencode(leaf.value.items) : null
-                                  properties_json = can(leaf.value.properties) ? jsonencode({ for k in ["properties", "required"] : k => leaf.value[k] if can(leaf.value[k]) }) : null
+                                  properties_json = length(try(leaf.value.properties, {})) > 0 ? jsonencode({ for k in ["properties", "required"] : k => leaf.value[k] if length(try(leaf.value[k], [])) > 0 }) : null
                                 }
                               }
                             }
@@ -573,7 +606,7 @@ resource "aws_bedrockagentcore_gateway_target" "this" {
                               description     = try(leaf.value.description, null)
                               required        = contains(try(property.value.required, []), leaf.key)
                               items_json      = can(leaf.value.items) ? jsonencode(leaf.value.items) : null
-                              properties_json = can(leaf.value.properties) ? jsonencode({ for k in ["properties", "required"] : k => leaf.value[k] if can(leaf.value[k]) }) : null
+                              properties_json = length(try(leaf.value.properties, {})) > 0 ? jsonencode({ for k in ["properties", "required"] : k => leaf.value[k] if length(try(leaf.value[k], [])) > 0 }) : null
                             }
                           }
 
@@ -594,7 +627,7 @@ resource "aws_bedrockagentcore_gateway_target" "this" {
                                   description     = try(leaf.value.description, null)
                                   required        = contains(try(items.value.required, []), leaf.key)
                                   items_json      = can(leaf.value.items) ? jsonencode(leaf.value.items) : null
-                                  properties_json = can(leaf.value.properties) ? jsonencode({ for k in ["properties", "required"] : k => leaf.value[k] if can(leaf.value[k]) }) : null
+                                  properties_json = length(try(leaf.value.properties, {})) > 0 ? jsonencode({ for k in ["properties", "required"] : k => leaf.value[k] if length(try(leaf.value[k], [])) > 0 }) : null
                                 }
                               }
 
@@ -606,7 +639,7 @@ resource "aws_bedrockagentcore_gateway_target" "this" {
                                   type            = leaf.value.type
                                   description     = try(leaf.value.description, null)
                                   items_json      = can(leaf.value.items) ? jsonencode(leaf.value.items) : null
-                                  properties_json = can(leaf.value.properties) ? jsonencode({ for k in ["properties", "required"] : k => leaf.value[k] if can(leaf.value[k]) }) : null
+                                  properties_json = length(try(leaf.value.properties, {})) > 0 ? jsonencode({ for k in ["properties", "required"] : k => leaf.value[k] if length(try(leaf.value[k], [])) > 0 }) : null
                                 }
                               }
                             }
@@ -801,6 +834,39 @@ resource "aws_bedrockagentcore_gateway_target" "this" {
           resource_configuration_identifier = self_managed_lattice_resource.value.resource_configuration_identifier
         }
       }
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition     = alltrue([for s in local.schemas[each.key] : contains(["array", "boolean", "integer", "number", "object", "string"], try(tostring(s.type), ""))])
+      error_message = "Target `${each.key}`: each part of a tool schema must have a `type` of `string`, `number`, `integer`, `boolean`, `array` or `object`."
+    }
+
+    precondition {
+      condition = alltrue([
+        for s in local.schemas[each.key] : alltrue([for key in try(keys(s), []) : contains(["description", "items", "properties", "required", "type"], key)])
+      ])
+      error_message = "Target `${each.key}`: AWS supports only `type`, `description`, `properties`, `required` and `items` in a tool schema. Put other rules, such as the values of an `enum`, in the `description`."
+    }
+
+    precondition {
+      condition = alltrue([
+        for s in local.schemas[each.key] : alltrue([for name in try(s.required, []) : contains(try(keys(s.properties), []), name)])
+      ])
+      error_message = "Target `${each.key}`: `required` in a tool schema has a name that is not in `properties`."
+    }
+
+    precondition {
+      condition = alltrue([
+        for s in local.schemas_deep[each.key] : alltrue([for key in ["description", "properties", "required"] : try(length(s[key]), 1) > 0])
+      ])
+      error_message = "Target `${each.key}`: remove the empty `description`, `properties` and `required` values from the nested parts of the tool schema."
+    }
+
+    precondition {
+      condition     = length(local.schemas_7[each.key]) == 0
+      error_message = "Target `${each.key}`: a tool schema can have at most 6 nested levels."
     }
   }
 
