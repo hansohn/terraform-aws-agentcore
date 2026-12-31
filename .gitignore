@@ -128,3 +128,6 @@ tags
 .ionide
 
 # End of https://www.toptal.com/developers/gitignore/api/macos,linux,vim,visualstudiocode,terraform
+
+### Examples ###
+examples/complete/build/
