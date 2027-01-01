@@ -169,19 +169,19 @@ See [examples/gateway](../../examples/gateway).
   call `SynchronizeGatewayTargets`, or use `listing_mode = "DYNAMIC"`.
 - **API Gateway.** The identity that runs Terraform needs permission for `GetExport` on the API. The API
   must be a public REST API in the same account and Region.
-- **API errors.** In our test, the gateway replaced a 404 response of the API with "An internal error
-  occurred". The agent then cannot see the reason. To tell it that something does not exist, return
-  status 200 with a message.
+- **API errors.** With the default `exception_level`, the gateway replaced a 404 response of the API
+  with "An internal error occurred" in our test. To tell an agent that something does not exist, return
+  status 200 with a message. We did not test `DEBUG`, which returns detailed errors to callers.
 - **Encryption.** With `kms_key_arn`, the key policy must also let the role use the key. Schemas in a
   bucket with its own KMS key need `kms:Decrypt` in `source_iam_role_policy_documents`.
 - **Resource policy.** The
   [AWS page](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/resource-based-policies.html)
   does not say clearly if a policy that does not name a caller blocks that caller. In our test, a policy
   that allowed only one role did not block a different role in the same account. To block other
-  callers, add a `Deny` statement.
-- **Tested on real AWS.** MCP gateways with a Lambda function and with an API Gateway API that uses an
-  API key, passthrough targets with a static rule, a resource policy, and adding a policy engine in
-  `LOG_ONLY` mode. Other targets, credentials and settings were tested only with a mocked provider.
+  callers, add a `Deny` statement with an `aws:PrincipalArn` condition.
+- **Tested on real AWS.** Calls to a Lambda function, and to an API Gateway API with an API key. These
+  were created, but no request used them: a passthrough target with a static rule, and a policy engine
+  without policies. Other targets, credentials and settings were tested only with a mocked provider.
 - **Not supported.** Rate limits, model rules and fallbacks, streaming interceptors, JWT-SVID
   credentials and workload identity templates, because the AWS provider does not have them yet.
 

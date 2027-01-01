@@ -116,8 +116,9 @@ See [examples/runtime](../../examples/runtime).
   deleted. The subnets and security groups cannot be deleted during that time
   ([#47399](https://github.com/hashicorp/terraform-provider-aws/issues/47399)).
 - **File systems.** If the file system has a resource policy, it must also allow the role.
-- **Tested on real AWS.** Agents from a ZIP file, a named endpoint and IAM callers. Containers, VPC
-  mode, file systems and JWT authorization were tested only with a mocked provider.
+- **Tested on real AWS.** Calls with IAM to agents from a ZIP file. A named endpoint was created, but
+  not called. Other settings, such as containers, VPC mode, file systems, JWT authorization and
+  resource policies, were tested only with a mocked provider.
 - **Not supported.** Capacity providers (Instances), S3 bucket mounts and other features that the AWS
   provider does not have yet.
 
