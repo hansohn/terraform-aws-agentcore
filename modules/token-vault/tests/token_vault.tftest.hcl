@@ -128,6 +128,18 @@ run "key_policy" {
   }
 }
 
+run "key_policy_principals" {
+  command = apply
+
+  assert {
+    condition = alltrue([
+      for s in data.aws_iam_policy_document.kms_key[0].statement :
+      length(s.principals) == 1 && one(s.principals).type == "AWS" && one(s.principals).identifiers == toset(["*"])
+    ])
+    error_message = "The conditions limit the callers, so the principal should be all AWS principals."
+  }
+}
+
 run "key_in_same_configuration" {
   command = apply
 
@@ -159,6 +171,16 @@ run "rejects_key_id" {
   }
 
   expect_failures = [var.kms_key_arn]
+}
+
+run "rejects_key_in_other_region" {
+  command = plan
+
+  variables {
+    kms_key_arn = "arn:aws:kms:eu-west-1:123456789012:key/11111111-2222-3333-4444-555555555555"
+  }
+
+  expect_failures = [aws_bedrockagentcore_token_vault_cmk.this]
 }
 
 run "rejects_multi_region_key" {

@@ -23,10 +23,15 @@ resource "aws_kms_key" "token_vault" {
   description         = "AgentCore token vault"
   enable_key_rotation = true
   policy              = data.aws_iam_policy_document.key.json
+
+  # If the key is replaced, the token vault gets the new key before the old key is deleted.
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
 data "aws_iam_policy_document" "key" {
-  source_policy_documents = [module.token_vault.kms_key_policy_json]
+  source_policy_documents = compact([module.token_vault.kms_key_policy_json])
 
   statement {
     sid       = "Administration"
@@ -43,7 +48,8 @@ data "aws_iam_policy_document" "key" {
 
 ### Go Back to the AWS Owned Key
 
-Remove `kms_key_arn` and apply. Do this before you delete the key or remove the module:
+Remove `kms_key_arn` and apply. Do this before you remove the module. Keep the key while you need the
+tokens that are already stored:
 
 ```hcl
 module "token_vault" {
@@ -57,14 +63,19 @@ See [examples/token-vault](../../examples/token-vault).
 ## Notes
 
 - **Destroy does not change the token vault.** The token vault continues to use your key after
-  `terraform destroy`. If the same destroy also deletes the key, AgentCore cannot read the tokens. Go back
-  to the AWS owned key first.
+  `terraform destroy`, or if you set `create` to `false`. If the key is then deleted, AgentCore cannot use
+  the token vault. Go back to the AWS owned key first.
+- **Stored tokens can need the old key.** AWS does not document if it encrypts the stored tokens again when
+  the key changes. Keep the old key until you no longer need those tokens. Without them, agents must get new
+  tokens, and users must give access again.
 - **If the key is scheduled for deletion.** Cancel the deletion and enable the key. If the key is already
   deleted, the only solution is the
   [`ResetTokenVaultKeyMaterial`](https://docs.aws.amazon.com/bedrock-agentcore-control/latest/APIReference/API_ResetTokenVaultKeyMaterial.html)
   API operation, which permanently deletes the OAuth tokens.
-- **Change the key.** The token vault changes in place. AWS does not document if it encrypts the stored
-  tokens again, so keep the old key.
+- **Change the key.** The token vault changes in place. Do not remove the old key in the same apply, because
+  Terraform can delete it before the token vault changes.
+- **Key policy.** Use the `policy` argument of `aws_kms_key`. With a separate `aws_kms_key_policy`, the token
+  vault can change before the policy is active.
 - **Use the module once.** Use it one time for each account and Region. It replaces the key that the token
   vault has now, also if a person or another tool set it.
 - **Who can use the key.** The key policy statements allow any caller in the account to use the key, but
@@ -100,7 +111,7 @@ See [examples/token-vault](../../examples/token-vault).
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_create"></a> [create](#input\_create) | Determines whether resources will be created (affects all resources) | `bool` | `true` | no |
-| <a name="input_kms_key_arn"></a> [kms\_key\_arn](#input\_kms\_key\_arn) | ARN of the KMS key that encrypts the token vault. It must be a symmetric, single-Region key in the same Region. If `null`, the token vault uses a key that AWS owns. Set it to `null` and apply before you delete the key or remove this module | `string` | `null` | no |
+| <a name="input_kms_key_arn"></a> [kms\_key\_arn](#input\_kms\_key\_arn) | ARN of the KMS key that encrypts the token vault. It must be a symmetric, single-Region key in the same Region. If `null`, the token vault uses a key that AWS owns. Before you delete the key or remove this module, set it to `null` and apply. Tokens that are already stored can still need the key | `string` | `null` | no |
 | <a name="input_region"></a> [region](#input\_region) | Region where the resource(s) will be managed. Defaults to the Region set in the provider configuration | `string` | `null` | no |
 
 ## Outputs

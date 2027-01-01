@@ -34,6 +34,13 @@ resource "aws_bedrockagentcore_token_vault_cmk" "this" {
     key_type    = var.kms_key_arn != null ? "CustomerManagedKey" : "ServiceManagedKey"
     kms_key_arn = var.kms_key_arn
   }
+
+  lifecycle {
+    precondition {
+      condition     = var.kms_key_arn == null || try(split(":", var.kms_key_arn)[3], null) == local.region
+      error_message = "`kms_key_arn` must be a key in the same Region as the token vault."
+    }
+  }
 }
 
 ################################################################################

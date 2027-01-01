@@ -15,7 +15,7 @@ variable "region" {
 ################################################################################
 
 variable "kms_key_arn" {
-  description = "ARN of the KMS key that encrypts the token vault. It must be a symmetric, single-Region key in the same Region. If `null`, the token vault uses a key that AWS owns. Set it to `null` and apply before you delete the key or remove this module"
+  description = "ARN of the KMS key that encrypts the token vault. It must be a symmetric, single-Region key in the same Region. If `null`, the token vault uses a key that AWS owns. Before you delete the key or remove this module, set it to `null` and apply. Tokens that are already stored can still need the key"
   type        = string
   default     = null
 

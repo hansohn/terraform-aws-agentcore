@@ -36,10 +36,15 @@ resource "aws_kms_key" "this" {
   policy                  = data.aws_iam_policy_document.key.json
 
   tags = local.tags
+
+  # If the key is replaced, the token vault gets the new key before the old key is deleted.
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
 data "aws_iam_policy_document" "key" {
-  source_policy_documents = [module.token_vault.kms_key_policy_json]
+  source_policy_documents = compact([module.token_vault.kms_key_policy_json])
 
   statement {
     sid       = "Administration"
