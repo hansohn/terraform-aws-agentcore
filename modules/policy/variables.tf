@@ -57,7 +57,7 @@ variable "description" {
 }
 
 variable "encryption_key_arn" {
-  description = "ARN of a symmetric KMS key that encrypts the policies. AWS uses its own key by default. A change replaces the engine and its policies"
+  description = "ARN of a symmetric KMS key that encrypts the policies. AWS uses its own key by default. If you change it, also change `name`"
   type        = string
   default     = null
 

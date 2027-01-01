@@ -94,8 +94,13 @@ AWS requires policy names that are unique in the account, so use a prefix for ea
   check, but AWS does not recommend it for production.
 - **Order of creation.** AWS compares a new policy with the policies that the engine has. Terraform
   creates policies at the same time, so the result of this check can depend on the order.
-- **Changes that replace.** A change to `name` or `encryption_key_arn` creates a new engine, moves the
-  gateway to it, and creates the policies again. An enforced gateway denies calls until the apply ends.
+- **Changes that replace.** A change to `name` creates a new engine, moves the gateway to it, and creates
+  the policies again. An enforced gateway denies calls until the apply ends. The first apply can fail
+  with `Access denied while calling GetPolicyEngine`, because the new permission of the gateway role is
+  not active yet. Run the apply again.
+- **Change the encryption key.** Change `name` in the same apply. AWS does not allow two engines with the
+  same name, so a change to only `encryption_key_arn` deletes the policies and then fails. An enforced
+  gateway then denies all calls. To recover, undo the change and apply again.
 - **Delete.** AWS does not delete an engine that has policies or that a gateway uses. Terraform deletes
   them in the correct order if the modules are connected as above.
 - **Permissions of the gateway.** The role that the gateway module creates can use the engine. If you
@@ -114,7 +119,9 @@ AWS requires policy names that are unique in the account, so use a prefix for ea
   policy can have 10,000 characters.
 - **Turn off the module.** With `create = false`, `policy_engine_arn` is `null`. Also set
   `policy_engine_configuration = null` in the gateway.
-- **Not tested on real AWS yet.** All settings were tested only with a mocked provider.
+- **Tested on real AWS.** A gateway with `AWS_IAM` in `ENFORCE` mode, two `permit` policies for the tools
+  of a Lambda function, and a change of the engine name. Other settings, such as `LOG_ONLY`,
+  `encryption_key_arn`, `forbid` policies and an existing engine, were tested only with a mocked provider.
 - **Not supported.** `LOG_ONLY` for one policy, policies with guardrails or temporal conditions, which use
   the history of a session ([#48648](https://github.com/hashicorp/terraform-provider-aws/issues/48648)), and third-party
   information providers ([#51522](https://github.com/hashicorp/terraform-provider-aws/issues/51522)),
@@ -148,7 +155,7 @@ AWS requires policy names that are unique in the account, so use a prefix for ea
 | <a name="input_create"></a> [create](#input\_create) | Determines whether resources will be created (affects all resources) | `bool` | `true` | no |
 | <a name="input_create_policy_engine"></a> [create\_policy\_engine](#input\_create\_policy\_engine) | Determines whether a policy engine is created. Set to `false` to add policies to the engine in `policy_engine_id` | `bool` | `true` | no |
 | <a name="input_description"></a> [description](#input\_description) | Description of the policy engine | `string` | `null` | no |
-| <a name="input_encryption_key_arn"></a> [encryption\_key\_arn](#input\_encryption\_key\_arn) | ARN of a symmetric KMS key that encrypts the policies. AWS uses its own key by default. A change replaces the engine and its policies | `string` | `null` | no |
+| <a name="input_encryption_key_arn"></a> [encryption\_key\_arn](#input\_encryption\_key\_arn) | ARN of a symmetric KMS key that encrypts the policies. AWS uses its own key by default. If you change it, also change `name` | `string` | `null` | no |
 | <a name="input_name"></a> [name](#input\_name) | Name of the policy engine. Required when the module creates it. A change replaces the engine and its policies | `string` | `""` | no |
 | <a name="input_policies"></a> [policies](#input\_policies) | A map of Cedar policies. The key is the default `name`, which must be unique in the account. `validation_mode` is `FAIL_ON_ANY_FINDINGS`, the default of AWS, or `IGNORE_ALL_FINDINGS` | <pre>map(object({<br/>    name        = optional(string)<br/>    description = optional(string)<br/>    definition = object({<br/>      cedar = object({<br/>        statement = string<br/>      })<br/>    })<br/>    validation_mode = optional(string)<br/>    timeouts = optional(object({<br/>      create = optional(string)<br/>      update = optional(string)<br/>      delete = optional(string)<br/>    }))<br/>  }))</pre> | `{}` | no |
 | <a name="input_policy_engine_id"></a> [policy\_engine\_id](#input\_policy\_engine\_id) | ID of an existing policy engine. Required when `create_policy_engine` is `false` | `string` | `null` | no |
