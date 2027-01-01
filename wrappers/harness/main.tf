@@ -1,0 +1,38 @@
+module "wrapper" {
+  source = "../../modules/harness"
+
+  for_each = var.items
+
+  allowed_tools                    = try(each.value.allowed_tools, var.defaults.allowed_tools, null)
+  authorizer_configuration         = try(each.value.authorizer_configuration, var.defaults.authorizer_configuration, null)
+  container_configuration          = try(each.value.container_configuration, var.defaults.container_configuration, null)
+  create                           = try(each.value.create, var.defaults.create, true)
+  create_iam_role                  = try(each.value.create_iam_role, var.defaults.create_iam_role, true)
+  environment_variables            = try(each.value.environment_variables, var.defaults.environment_variables, null)
+  filesystem_configuration         = try(each.value.filesystem_configuration, var.defaults.filesystem_configuration, [])
+  iam_role_arn                     = try(each.value.iam_role_arn, var.defaults.iam_role_arn, null)
+  iam_role_description             = try(each.value.iam_role_description, var.defaults.iam_role_description, "Allows an Amazon Bedrock AgentCore harness to run an agent")
+  iam_role_model_arns              = try(each.value.iam_role_model_arns, var.defaults.iam_role_model_arns, null)
+  iam_role_name                    = try(each.value.iam_role_name, var.defaults.iam_role_name, "agentcore-harness")
+  iam_role_path                    = try(each.value.iam_role_path, var.defaults.iam_role_path, null)
+  iam_role_permissions_boundary    = try(each.value.iam_role_permissions_boundary, var.defaults.iam_role_permissions_boundary, null)
+  iam_role_secret_arns             = try(each.value.iam_role_secret_arns, var.defaults.iam_role_secret_arns, [])
+  iam_role_tags                    = try(each.value.iam_role_tags, var.defaults.iam_role_tags, {})
+  iam_role_use_name_prefix         = try(each.value.iam_role_use_name_prefix, var.defaults.iam_role_use_name_prefix, true)
+  lifecycle_configuration          = try(each.value.lifecycle_configuration, var.defaults.lifecycle_configuration, {})
+  max_iterations                   = try(each.value.max_iterations, var.defaults.max_iterations, null)
+  max_tokens                       = try(each.value.max_tokens, var.defaults.max_tokens, null)
+  memory                           = try(each.value.memory, var.defaults.memory, null)
+  model                            = try(each.value.model, var.defaults.model, null)
+  name                             = try(each.value.name, var.defaults.name, "")
+  network_configuration            = try(each.value.network_configuration, var.defaults.network_configuration, {})
+  region                           = try(each.value.region, var.defaults.region, null)
+  skills                           = try(each.value.skills, var.defaults.skills, [])
+  source_iam_role_policy_documents = try(each.value.source_iam_role_policy_documents, var.defaults.source_iam_role_policy_documents, [])
+  system_prompt                    = try(each.value.system_prompt, var.defaults.system_prompt, null)
+  tags                             = try(each.value.tags, var.defaults.tags, {})
+  timeout_seconds                  = try(each.value.timeout_seconds, var.defaults.timeout_seconds, null)
+  timeouts                         = try(each.value.timeouts, var.defaults.timeouts, null)
+  tools                            = try(each.value.tools, var.defaults.tools, {})
+  truncation                       = try(each.value.truncation, var.defaults.truncation, null)
+}

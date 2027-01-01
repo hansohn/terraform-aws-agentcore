@@ -43,10 +43,10 @@ names). For guardrails, inference profiles and knowledge bases, use
 | Module | Purpose | Status |
 | ------ | ------- | ------ |
 | [runtime](modules/runtime) | Hosts your agent from a container image or a ZIP file, with endpoints, JWT authorization and a least-privilege role | Available |
+| [harness](modules/harness) | Agent that AWS runs from configuration: a model, instructions, tools, skills and memory | In v0.2 |
 | [memory](modules/memory) | Short-term memory, and strategies for long-term memory | Available |
 | [identity](modules/identity) | Workload identities, API keys and OAuth clients for agents | Available |
 | [gateway](modules/gateway) | One address for tools, APIs, agents and models, with routing rules and a least-privilege role | Available |
-| harness | Agent that AWS runs from configuration | Planned for v0.2 |
 | policy | Rules for what agents can do | Planned for v0.2 |
 | token-vault | Encryption key of the account's token vault | Planned for v0.2 |
 | browser, code-interpreter | Built-in tools | Planned for v0.3 |
@@ -76,6 +76,19 @@ module "runtime" {
     Environment = "dev"
     Terraform   = "true"
   }
+}
+```
+
+### Harness
+
+```hcl
+module "harness" {
+  source  = "hansohn/agentcore/aws//modules/harness"
+  version = "~> 0.2.0"
+
+  name          = "support"
+  model         = { bedrock_model_config = { model_id = "us.amazon.nova-2-lite-v1:0" } }
+  system_prompt = "You help customers of an online shop."
 }
 ```
 
@@ -134,6 +147,7 @@ module "gateway" {
 
 - [Complete](examples/complete) - A support agent that uses all the modules together
 - [Runtime](examples/runtime) - A Python agent that runs from a ZIP file, with an extra endpoint
+- [Harness](examples/harness) - A data analyst without agent code, with a code interpreter and a managed memory
 - [Memory](examples/memory) - Short-term memory with three built-in strategies
 - [Identity](examples/identity) - A workload identity, an API key and an OAuth client
 - [Gateway](examples/gateway) - An MCP server with a Lambda function as its tool
