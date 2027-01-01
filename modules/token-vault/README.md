@@ -63,11 +63,11 @@ See [examples/token-vault](../../examples/token-vault).
 ## Notes
 
 - **Destroy does not change the token vault.** The token vault continues to use your key after
-  `terraform destroy`, or if you set `create` to `false`. If the key is then deleted, AgentCore cannot use
-  the token vault. Go back to the AWS owned key first.
-- **Stored tokens can need the old key.** AWS does not document if it encrypts the stored tokens again when
-  the key changes. Keep the old key until you no longer need those tokens. Without them, agents must get new
-  tokens, and users must give access again.
+  `terraform destroy`, or if you set `create` to `false`. If the key is then deleted, AgentCore cannot read
+  the stored tokens. Go back to the AWS owned key first.
+- **Keep the old key for a time.** In our test, a stored token still worked after the key changed and the old
+  key was disabled. AWS does not document this, so keep the old key until you know that your agents do not
+  need it. If a token is lost, the agent must get a new one, and a user may have to give access again.
 - **If the key is scheduled for deletion.** Cancel the deletion and enable the key. If the key is already
   deleted, the only solution is the
   [`ResetTokenVaultKeyMaterial`](https://docs.aws.amazon.com/bedrock-agentcore-control/latest/APIReference/API_ResetTokenVaultKeyMaterial.html)
@@ -84,7 +84,9 @@ See [examples/token-vault](../../examples/token-vault).
   them, set `kms_key_id` on the secret.
 - **Permissions to deploy.** You need `bedrock-agentcore:SetTokenVaultCMK` and
   `bedrock-agentcore:GetTokenVault`.
-- **Not tested on real AWS yet.** All settings were tested only with a mocked provider.
+- **Tested on real AWS.** A new key with the policy from this module, and the change back to the AWS owned key.
+  A role without KMS permissions stored and read an OAuth token of an application (`M2M`) with each key.
+  Tokens that a user gave access to, and a change from one customer managed key to another, were not tested.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements

@@ -36,8 +36,7 @@ terraform destroy
 ```
 
 If you do only the second step, the token vault continues to use a key that AWS KMS will delete. AgentCore
-then cannot use the token vault. Tokens that agents stored while they used this example can still need its
-key, so do not store tokens that you want to keep.
+then cannot read the stored tokens.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
