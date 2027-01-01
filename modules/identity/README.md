@@ -120,8 +120,8 @@ See [examples/identity](../../examples/identity).
   that can use `*` can use each credential, so list the ARNs.
 - **Name changes.** A change to the name or vendor of a credential provider replaces it. Register the
   new `callback_url` with the vendor.
-- **Encryption.** Each account has one token vault in each Region. A separate `token-vault` module
-  will manage its KMS key, because it applies to all agents in the account.
+- **Encryption.** Each account has one token vault in each Region. The [token-vault](../token-vault)
+  module sets its KMS key, because it applies to all agents in the account.
 - **Tested on real AWS.** Workload identities, and an API key that a gateway used. `GithubOauth2` and
   `CustomOauth2` providers were created, but not used to get a token. Other vendors were tested only
   with a mocked provider.

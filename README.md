@@ -48,7 +48,7 @@ names). For guardrails, inference profiles and knowledge bases, use
 | [identity](modules/identity) | Workload identities, API keys and OAuth clients for agents | Available |
 | [gateway](modules/gateway) | One address for tools, APIs, agents and models, with routing rules and a least-privilege role | Available |
 | [policy](modules/policy) | Policy engine and Cedar policies that decide which tools a caller can use, and with which input | In v0.2 |
-| token-vault | Encryption key of the account's token vault | Planned for v0.2 |
+| [token-vault](modules/token-vault) | KMS key of the account's token vault, with the key policy that AgentCore needs | In v0.2 |
 | browser, code-interpreter | Built-in tools | Planned for v0.3 |
 | evaluation | Quality scoring | Planned for v0.3 |
 | registry | Agent catalog | Planned for v0.3 |
@@ -174,15 +174,30 @@ module "policy" {
 The gateway must use the engine, and have the tool that the policy names. See the
 [module README](modules/policy).
 
+### Token Vault
+
+```hcl
+module "token_vault" {
+  source  = "hansohn/agentcore/aws//modules/token-vault"
+  version = "~> 0.2.0"
+
+  kms_key_arn = aws_kms_key.token_vault.arn
+}
+```
+
+The key needs a policy for AgentCore, and a destroy does not change the token vault. Read the
+[module README](modules/token-vault) first.
+
 ## Examples
 
-- [Complete](examples/complete) - A support agent that uses all the modules together
+- [Complete](examples/complete) - A support agent that uses the runtime, memory, gateway and identity modules together
 - [Runtime](examples/runtime) - A Python agent that runs from a ZIP file, with an extra endpoint
 - [Harness](examples/harness) - A data analyst without agent code, with a code interpreter and a managed memory
 - [Memory](examples/memory) - Short-term memory with three built-in strategies
 - [Identity](examples/identity) - A workload identity, an API key and an OAuth client
 - [Gateway](examples/gateway) - An MCP server with a Lambda function as its tool
 - [Policy](examples/policy) - A gateway that lets callers refund small amounts only
+- [Token vault](examples/token-vault) - Your own KMS key for the token vault
 
 ## Development
 
