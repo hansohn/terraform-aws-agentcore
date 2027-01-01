@@ -2,7 +2,8 @@
 
 Configuration in this directory creates a support agent with all the v0.1 modules:
 
-- [runtime](../../modules/runtime) hosts a small Python agent that calls Amazon Nova 2 Lite.
+- [runtime](../../modules/runtime) hosts a small Python agent that calls the gpt-oss-120b model from
+  OpenAI.
 - [memory](../../modules/memory) keeps the conversation, and learns the preferences of each customer.
 - [gateway](../../modules/gateway) gives the agent a `get_order` tool.
 - [identity](../../modules/identity) holds the API key that the gateway sends to the API behind the tool.
@@ -82,8 +83,9 @@ groups, so Terraform does not delete them.
 - **Errors of the API.** In our test, the gateway answered "An internal error occurred" for an unknown
   order, for which the API returns status 404. To tell the agent that an order does not exist, return
   status 200 with a message.
-- **Regions.** The `global.` model ID can send requests to any commercial Region. To keep them in one
-  geography, use an ID such as `us.amazon.nova-2-lite-v1:0`, and change `iam_role_model_arns`.
+- **Model.** The model must be available in your Region. To use a different one, change `model_id`. The
+  ID of an inference profile, such as `us.amazon.nova-pro-v1:0`, also needs different
+  `iam_role_model_arns`: the profile, and the model in each Region that it can use.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
