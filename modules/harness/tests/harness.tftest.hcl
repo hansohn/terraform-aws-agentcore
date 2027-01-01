@@ -439,6 +439,23 @@ run "public_container" {
   }
 }
 
+run "public_container_in_vpc" {
+  command = apply
+
+  variables {
+    container_configuration = { container_uri = "public.ecr.aws/docker/library/node:slim" }
+    network_configuration = {
+      network_mode        = "VPC"
+      network_mode_config = { security_groups = ["sg-1"], subnets = ["subnet-1"] }
+    }
+  }
+
+  assert {
+    condition     = length([for s in data.aws_iam_policy_document.this[0].statement : s if contains(["AgentCorePullImage", "AgentCorePublicRegistryToken"], coalesce(s.sid, "none"))]) == 2
+    error_message = "The role should pull the public image, and the private image that AWS manages."
+  }
+}
+
 run "skill_without_slash" {
   command = apply
 

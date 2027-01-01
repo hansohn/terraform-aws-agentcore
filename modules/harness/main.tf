@@ -520,6 +520,11 @@ locals {
     var.network_configuration.network_mode == "VPC" ? ["arn:${local.partition}:ecr:${local.region}:*:repository/harness-*"] : [],
   )
 
+  pulls_public_image = (
+    var.network_configuration.network_mode == "PUBLIC" ||
+    try(startswith(var.container_configuration.container_uri, "public.ecr.aws/"), false)
+  )
+
   # Without `memory`, AWS creates a managed memory. Its name starts with the harness name.
   memory_arns = (
     try(var.memory.disabled, false) ? [] :
@@ -696,7 +701,7 @@ data "aws_iam_policy_document" "this" {
 
   # These actions do not support resource-level permissions.
   dynamic "statement" {
-    for_each = var.network_configuration.network_mode == "PUBLIC" ? [1] : []
+    for_each = local.pulls_public_image ? [1] : []
 
     content {
       sid       = "AgentCorePublicRegistryToken"

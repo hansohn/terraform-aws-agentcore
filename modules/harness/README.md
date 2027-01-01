@@ -138,6 +138,7 @@ See [examples/harness](../../examples/harness).
   `log_group_name` output to set the retention. `terraform destroy` does not delete the log group.
 - **VPC mode.** AWS requires interface endpoints for `ecr.api` and `ecr.dkr`, and a gateway endpoint for
   Amazon S3. For Bedrock models, add one for `bedrock-runtime`.
+  An image in ECR Public also needs internet access, such as a NAT gateway.
 - **File systems.** An EFS or S3 Files access point needs VPC mode. Session storage does not.
 - **Container images.** Build them for `arm64`, with `/bin/bash`, `tar` and a writable `/tmp`. AWS ignores
   the entry point.
