@@ -12,7 +12,7 @@ Without strategies, the memory keeps the events of each session until they expir
 ```hcl
 module "memory" {
   source  = "hansohn/agentcore/aws//modules/memory"
-  version = "~> 0.1.0"
+  version = "~> 0.2.0"
 
   name                  = "support"
   event_expiry_duration = 30
@@ -27,7 +27,7 @@ role or model access:
 ```hcl
 module "memory" {
   source  = "hansohn/agentcore/aws//modules/memory"
-  version = "~> 0.1.0"
+  version = "~> 0.2.0"
 
   name = "support"
 
