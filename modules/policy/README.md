@@ -65,7 +65,7 @@ See [examples/policy](../../examples/policy).
 | `principal` | `AgentCore::IamEntity` for a gateway with `AWS_IAM`. `AgentCore::OAuthUser` for a gateway with `CUSTOM_JWT` |
 | `action` | `"<target>___<tool>"` for one tool. `action in AgentCore::Action::"<target>"` for all tools of a target |
 | `resource` | The ARN of the gateway. AWS requires it when the policy names an action |
-| `context.input` | The input of the tool. An `integer` is a Cedar `Long`, and a `number` is a `Decimal` |
+| `context.input` | The input of the tool. An `integer` is a Cedar `Long`. A `number` is a `decimal`, which needs `.lessThanOrEqual(decimal("50.0"))` |
 
 Use `has` before you read an input that the tool does not require:
 `context.input has amount && context.input.amount <= 5000`.
@@ -80,6 +80,8 @@ policy_engine_id     = "support-a1b2c3d4e5"
 
 policies = { ... }
 ```
+
+AWS requires policy names that are unique in the account, so use a prefix for each team.
 
 ## Notes
 
@@ -97,7 +99,8 @@ policies = { ... }
 - **Delete.** AWS does not delete an engine that has policies or that a gateway uses. Terraform deletes
   them in the correct order if the modules are connected as above.
 - **Permissions of the gateway.** The role that the gateway module creates can use the engine. If you
-  bring your own role, see the
+  set `encryption_key_arn`, the role can also need that key. Allow it in the key policy, or in
+  `source_iam_role_policy_documents` of the gateway. If you bring your own role, see the
   [AWS page](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy-permissions.html).
 - **Permissions to deploy.** The identity that runs Terraform also needs
   `bedrock-agentcore:InvokeGateway` and `bedrock-agentcore:ManageResourceScopedPolicy` on the gateway. A
@@ -107,10 +110,13 @@ policies = { ... }
 - **Encryption.** The key policy must let the identities that manage and use the engine use the key. See
   the [AWS page](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy-encryption.html).
   Do not delete the key before the engine, because AWS cannot delete the policies without it.
-- **Limits.** An engine can have 1,000 policies. A policy can have 10 KB.
+- **Limits.** An engine can have 1,000 policies, and at most 200 KB of policies for each gateway. A
+  policy can have 10,000 characters.
+- **Turn off the module.** With `create = false`, `policy_engine_arn` is `null`. Also set
+  `policy_engine_configuration = null` in the gateway.
 - **Not tested on real AWS yet.** All settings were tested only with a mocked provider.
-- **Not supported.** `LOG_ONLY` for one policy, and policies with guardrails or time conditions
-  ([#48648](https://github.com/hashicorp/terraform-provider-aws/issues/48648)), and third-party
+- **Not supported.** `LOG_ONLY` for one policy, policies with guardrails or temporal conditions, which use
+  the history of a session ([#48648](https://github.com/hashicorp/terraform-provider-aws/issues/48648)), and third-party
   information providers ([#51522](https://github.com/hashicorp/terraform-provider-aws/issues/51522)),
   because the AWS provider does not have them yet.
 
@@ -144,7 +150,7 @@ policies = { ... }
 | <a name="input_description"></a> [description](#input\_description) | Description of the policy engine | `string` | `null` | no |
 | <a name="input_encryption_key_arn"></a> [encryption\_key\_arn](#input\_encryption\_key\_arn) | ARN of a symmetric KMS key that encrypts the policies. AWS uses its own key by default. A change replaces the engine and its policies | `string` | `null` | no |
 | <a name="input_name"></a> [name](#input\_name) | Name of the policy engine. Required when the module creates it. A change replaces the engine and its policies | `string` | `""` | no |
-| <a name="input_policies"></a> [policies](#input\_policies) | A map of Cedar policies. The key is the default `name`. `validation_mode` is `FAIL_ON_ANY_FINDINGS`, the default of AWS, or `IGNORE_ALL_FINDINGS` | <pre>map(object({<br/>    name        = optional(string)<br/>    description = optional(string)<br/>    definition = object({<br/>      cedar = object({<br/>        statement = string<br/>      })<br/>    })<br/>    validation_mode = optional(string)<br/>    timeouts = optional(object({<br/>      create = optional(string)<br/>      update = optional(string)<br/>      delete = optional(string)<br/>    }))<br/>  }))</pre> | `{}` | no |
+| <a name="input_policies"></a> [policies](#input\_policies) | A map of Cedar policies. The key is the default `name`, which must be unique in the account. `validation_mode` is `FAIL_ON_ANY_FINDINGS`, the default of AWS, or `IGNORE_ALL_FINDINGS` | <pre>map(object({<br/>    name        = optional(string)<br/>    description = optional(string)<br/>    definition = object({<br/>      cedar = object({<br/>        statement = string<br/>      })<br/>    })<br/>    validation_mode = optional(string)<br/>    timeouts = optional(object({<br/>      create = optional(string)<br/>      update = optional(string)<br/>      delete = optional(string)<br/>    }))<br/>  }))</pre> | `{}` | no |
 | <a name="input_policy_engine_id"></a> [policy\_engine\_id](#input\_policy\_engine\_id) | ID of an existing policy engine. Required when `create_policy_engine` is `false` | `string` | `null` | no |
 | <a name="input_region"></a> [region](#input\_region) | Region where the resource(s) will be managed. Defaults to the Region set in the provider configuration | `string` | `null` | no |
 | <a name="input_tags"></a> [tags](#input\_tags) | A map of tags to add to the policy engine. AWS does not support tags on policies | `map(string)` | `{}` | no |

@@ -82,7 +82,7 @@ variable "timeouts" {
 ################################################################################
 
 variable "policies" {
-  description = "A map of Cedar policies. The key is the default `name`. `validation_mode` is `FAIL_ON_ANY_FINDINGS`, the default of AWS, or `IGNORE_ALL_FINDINGS`"
+  description = "A map of Cedar policies. The key is the default `name`, which must be unique in the account. `validation_mode` is `FAIL_ON_ANY_FINDINGS`, the default of AWS, or `IGNORE_ALL_FINDINGS`"
   type = map(object({
     name        = optional(string)
     description = optional(string)
@@ -112,8 +112,8 @@ variable "policies" {
   }
 
   validation {
-    condition     = alltrue([for v in var.policies : trimspace(v.definition.cedar.statement) != ""])
-    error_message = "Each `statement` must have a Cedar policy."
+    condition     = alltrue([for v in var.policies : length(v.definition.cedar.statement) >= 35 && length(v.definition.cedar.statement) <= 10000])
+    error_message = "Each `statement` must have 35 to 10,000 characters."
   }
 
   validation {

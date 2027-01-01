@@ -8,23 +8,34 @@ locals {
   # The version that the README sends. A gateway rejects versions that it does not list.
   mcp_version = "2025-11-25"
 
-  tags = {
-    Example    = local.name
-    GithubRepo = "terraform-aws-agentcore"
-  }
-}
+  # Each call that no policy permits is denied. `LOG_ONLY` only logs the decisions.
+  mode = "ENFORCE"
 
-data "aws_caller_identity" "current" {}
-
-################################################################################
-# Policy
-################################################################################
-
-module "policy" {
-  source = "../../modules/policy"
-
-  name        = "example_support"
-  description = "Rules for the tools of a support agent"
+  tools = [
+    {
+      name        = "get_order"
+      description = "Gets the status of an order"
+      input_schema = jsonencode({
+        type = "object"
+        properties = {
+          order_id = { type = "string", description = "Number of the order, such as 1001" }
+        }
+        required = ["order_id"]
+      })
+    },
+    {
+      name        = "refund_order"
+      description = "Refunds an order"
+      input_schema = jsonencode({
+        type = "object"
+        properties = {
+          order_id     = { type = "string", description = "Number of the order, such as 1001" }
+          amount_cents = { type = "integer", description = "Amount to refund, in cents" }
+        }
+        required = ["order_id", "amount_cents"]
+      })
+    },
+  ]
 
   policies = {
     read_orders = {
@@ -63,6 +74,26 @@ module "policy" {
     }
   }
 
+  tags = {
+    Example    = local.name
+    GithubRepo = "terraform-aws-agentcore"
+  }
+}
+
+data "aws_caller_identity" "current" {}
+
+################################################################################
+# Policy
+################################################################################
+
+module "policy" {
+  source = "../../modules/policy"
+
+  name        = "example_support"
+  description = "Rules for the tools of a support agent"
+
+  policies = local.policies
+
   tags = local.tags
 }
 
@@ -76,10 +107,9 @@ module "gateway" {
   name        = "example-policy-tools"
   description = "Tools for a support agent"
 
-  # Each call that no policy permits is denied.
   policy_engine_configuration = {
     arn  = module.policy.policy_engine_arn
-    mode = "ENFORCE"
+    mode = local.mode
   }
 
   protocol_configuration = { mcp = { supported_versions = [local.mcp_version] } }
@@ -92,31 +122,7 @@ module "gateway" {
           lambda = {
             lambda_arn = aws_lambda_function.orders.arn
             tool_schema = {
-              inline_payload = [
-                {
-                  name        = "get_order"
-                  description = "Gets the status of an order"
-                  input_schema = jsonencode({
-                    type = "object"
-                    properties = {
-                      order_id = { type = "string", description = "Number of the order, such as 1001" }
-                    }
-                    required = ["order_id"]
-                  })
-                },
-                {
-                  name        = "refund_order"
-                  description = "Refunds an order"
-                  input_schema = jsonencode({
-                    type = "object"
-                    properties = {
-                      order_id     = { type = "string", description = "Number of the order, such as 1001" }
-                      amount_cents = { type = "integer", description = "Amount to refund, in cents" }
-                    }
-                    required = ["order_id", "amount_cents"]
-                  })
-                },
-              ]
+              inline_payload = local.tools
             }
           }
         }

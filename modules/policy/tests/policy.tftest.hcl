@@ -5,6 +5,13 @@ mock_provider "aws" {
       policy_engine_id  = "support-abcde12345"
     }
   }
+
+  mock_resource "aws_bedrockagentcore_policy" {
+    defaults = {
+      policy_arn = "arn:aws:bedrock-agentcore:us-east-1:123456789012:policy-engine/support-abcde12345/policy/read-abcde12345"
+      policy_id  = "read-abcde12345"
+    }
+  }
 }
 
 variables {
@@ -53,6 +60,7 @@ run "policies" {
 
   variables {
     description        = "Rules for support tools"
+    region             = "us-west-2"
     encryption_key_arn = "arn:aws:kms:us-east-1:123456789012:key/11111111-2222-3333-4444-555555555555"
     timeouts           = { create = "10m" }
     policies = {
@@ -64,6 +72,16 @@ run "policies" {
   assert {
     condition     = aws_bedrockagentcore_policy_engine.this[0].encryption_key_arn == var.encryption_key_arn && aws_bedrockagentcore_policy_engine.this[0].timeouts.create == "10m"
     error_message = "The engine should have the key and the timeout."
+  }
+
+  assert {
+    condition     = aws_bedrockagentcore_policy_engine.this[0].description == "Rules for support tools" && aws_bedrockagentcore_policy.this["write"].description == "Writes" && aws_bedrockagentcore_policy.this["read"].description == null
+    error_message = "The engine and the policies should have their descriptions."
+  }
+
+  assert {
+    condition     = alltrue([for v in concat(aws_bedrockagentcore_policy_engine.this[*], values(aws_bedrockagentcore_policy.this)) : v.region == "us-west-2"])
+    error_message = "All resources should be in the Region."
   }
 
   assert {
@@ -82,7 +100,7 @@ run "policies" {
   }
 
   assert {
-    condition     = output.policies["write"].name == "write_orders"
+    condition     = output.policies["write"].name == "write_orders" && output.policies["write"].policy_id == "read-abcde12345" && endswith(output.policies["write"].arn, "/policy/read-abcde12345")
     error_message = "The output should have the policies."
   }
 }
@@ -191,11 +209,11 @@ run "rejects_duplicate_policy_names" {
   expect_failures = [var.policies]
 }
 
-run "rejects_empty_statement" {
+run "rejects_short_statement" {
   command = plan
 
   variables {
-    policies = { read = { definition = { cedar = { statement = " " } } } }
+    policies = { read = { definition = { cedar = { statement = "permit" } } } }
   }
 
   expect_failures = [var.policies]
@@ -209,4 +227,23 @@ run "rejects_validation_mode" {
   }
 
   expect_failures = [var.policies]
+}
+
+run "rejects_long_statement" {
+  command = plan
+
+  variables {
+    policies = { read = { definition = { cedar = { statement = join("", [for i in range(1001) : "permit(a);"]) } } } }
+  }
+
+  expect_failures = [var.policies]
+}
+
+# The statement of a policy has the ARN of a gateway, which is not known at plan time.
+run "unknown_values" {
+  command = plan
+
+  module {
+    source = "./tests/fixtures/unknown-values"
+  }
 }

@@ -64,6 +64,26 @@ run "default" {
   }
 
   assert {
+    condition = alltrue([
+      for v in local.policies : contains(
+        [for t in local.tools : "orders___${t.name}"],
+        one(regex("AgentCore::Action::\"([^\"]+)\"", v.definition.cedar.statement))
+      ) && strcontains(v.definition.cedar.statement, "resource == AgentCore::Gateway::\"${module.gateway.gateway_arn}\"")
+    ])
+    error_message = "Each policy should name a tool of the gateway."
+  }
+
+  assert {
+    condition     = alltrue([for v in local.policies : strcontains(v.definition.cedar.statement, "principal.id like \"arn:*:123456789012:*\"")])
+    error_message = "Each policy should permit only callers in the account."
+  }
+
+  assert {
+    condition     = strcontains(local.policies.small_refunds.definition.cedar.statement, "context.input.amount_cents <= 5000") && local.mode == "ENFORCE"
+    error_message = "The engine should deny large refunds."
+  }
+
+  assert {
     condition     = endswith(output.policy_engine_arn, "policy-engine/example_support-abcde12345")
     error_message = "The engine should be created."
   }

@@ -171,6 +171,9 @@ module "policy" {
 }
 ```
 
+The gateway must use the engine, and have the tool that the policy names. See the
+[module README](modules/policy).
+
 ## Examples
 
 - [Complete](examples/complete) - A support agent that uses all the modules together
