@@ -21,6 +21,9 @@ module "gateway" {
   name        = "example-tools"
   description = "Tools for a support agent"
 
+  # Without this, the gateway can reject the MCP version that the README sends.
+  protocol_configuration = { mcp = { supported_versions = ["2025-11-25"] } }
+
   targets = {
     orders = {
       description = "Orders of customers"

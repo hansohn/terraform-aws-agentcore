@@ -125,6 +125,9 @@ module "gateway" {
   name        = "example-complete"
   description = "Tools for a support agent"
 
+  # Without this, the gateway can reject the MCP version that app/main.py sends.
+  protocol_configuration = { mcp = { supported_versions = ["2025-11-25"] } }
+
   targets = {
     orders = {
       description = "Orders of customers"
@@ -291,13 +294,17 @@ resource "aws_api_gateway_integration_response" "get_order" {
 resource "aws_api_gateway_deployment" "orders" {
   rest_api_id = aws_api_gateway_rest_api.orders.id
 
-  # Deploys the API again when it changes.
+  # Deploys the API again when it changes. The hash uses only values that this file sets, because AWS
+  # fills in the others after the first apply.
   triggers = {
     redeployment = sha1(jsonencode([
-      aws_api_gateway_resource.order,
-      aws_api_gateway_method.get_order,
-      aws_api_gateway_integration.get_order,
-      aws_api_gateway_integration_response.get_order,
+      aws_api_gateway_resource.order.path_part,
+      aws_api_gateway_method.get_order.operation_name,
+      aws_api_gateway_method.get_order.api_key_required,
+      aws_api_gateway_method.get_order.request_parameters,
+      aws_api_gateway_integration.get_order.type,
+      aws_api_gateway_integration.get_order.request_templates,
+      { for k, v in aws_api_gateway_integration_response.get_order : k => v.response_templates },
     ]))
   }
 
