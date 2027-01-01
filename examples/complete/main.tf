@@ -18,20 +18,16 @@ locals {
   # Bucket names are global, so include the account ID.
   bucket_name = "${local.name}-${local.account_id}"
 
-  # The `global.` inference profile can send a request to any commercial Region.
-  model_id = "amazon.nova-2-lite-v1:0"
+  # An open-weight model that calls tools reliably and needs no use case form.
+  model_id = "openai.gpt-oss-120b-1:0"
 
-  model_arns = [
-    "arn:${local.partition}:bedrock:${local.region}:${local.account_id}:inference-profile/global.${local.model_id}",
-    "arn:${local.partition}:bedrock:${local.region}::foundation-model/${local.model_id}",
-    "arn:${local.partition}:bedrock:::foundation-model/${local.model_id}",
-  ]
+  model_arns = ["arn:${local.partition}:bedrock:${local.region}::foundation-model/${local.model_id}"]
 
   # The agent does not start without these.
   environment_variables = {
     GATEWAY_URL             = module.gateway.gateway_url
     MEMORY_ID               = module.memory.memory_id
-    MODEL_ID                = "global.${local.model_id}"
+    MODEL_ID                = local.model_id
     PREFERENCES_STRATEGY_ID = module.memory.strategies["preferences"].id
     REGION                  = local.region
   }

@@ -151,7 +151,8 @@ def answer(customer, session_id, prompt):
             system=[{"text": system}],
             messages=messages,
             toolConfig={"tools": tools},
-            inferenceConfig={"maxTokens": 1000},
+            # The reasoning of the model counts as output, so leave room for it.
+            inferenceConfig={"maxTokens": 4000},
         )
         message = response["output"]["message"]
         messages.append(message)
