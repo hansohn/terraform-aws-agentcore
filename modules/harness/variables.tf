@@ -255,10 +255,15 @@ variable "memory" {
     condition     = alltrue([for v in try(coalesce(var.memory.managed_memory_configuration.strategies, []), []) : contains(["EPISODIC", "SEMANTIC", "SUMMARIZATION", "USER_PREFERENCE"], v)])
     error_message = "Each strategy must be `EPISODIC`, `SEMANTIC`, `SUMMARIZATION` or `USER_PREFERENCE`."
   }
+
+  validation {
+    condition     = try(length(var.memory.managed_memory_configuration.strategies) > 0, true)
+    error_message = "`strategies` must have at least one strategy. To use the defaults, leave it out."
+  }
 }
 
 variable "truncation" {
-  description = "How the harness shortens a long conversation. `strategy` is `sliding_window`, `summarization` or `none`. Only the configuration of that strategy applies"
+  description = "How the harness shortens a long conversation. `strategy` is `sliding_window`, `summarization` or `none`. `sliding_window` and `summarization` need the configuration with the same name, for which `summarization = {}` uses the defaults of AWS"
   type = object({
     strategy = string
     sliding_window = optional(object({
@@ -279,10 +284,10 @@ variable "truncation" {
 
   validation {
     condition = (
-      (try(var.truncation.sliding_window, null) == null || try(var.truncation.strategy, "") == "sliding_window") &&
-      (try(var.truncation.summarization, null) == null || try(var.truncation.strategy, "") == "summarization")
+      (try(var.truncation.sliding_window, null) != null) == (try(var.truncation.strategy, "") == "sliding_window") &&
+      (try(var.truncation.summarization, null) != null) == (try(var.truncation.strategy, "") == "summarization")
     )
-    error_message = "Set only the configuration of the `strategy` that you use."
+    error_message = "Set the configuration of the `strategy` that you use, and no other. For `summarization`, `{}` uses the defaults."
   }
 }
 
@@ -305,15 +310,15 @@ variable "timeout_seconds" {
 }
 
 variable "container_configuration" {
-  description = "Container image that the agent works in, for your own tools and packages. `container_uri` is an image in a private Amazon ECR repository. AWS uses its own image by default"
+  description = "Container image that the agent works in, for your own tools and packages. `container_uri` is an image in Amazon ECR or ECR Public. AWS uses its own image by default"
   type = object({
     container_uri = string
   })
   default = null
 
   validation {
-    condition     = var.container_configuration == null || can(regex("^[0-9]{12}\\.dkr\\.ecr\\.[a-z0-9-]+\\.[a-z0-9.]+/[^:@]+([:@].+)?$", var.container_configuration.container_uri))
-    error_message = "`container_uri` must be an image in a private Amazon ECR repository, such as `123456789012.dkr.ecr.us-east-1.amazonaws.com/agent:v1`."
+    condition     = var.container_configuration == null || can(regex("^([0-9]{12}\\.dkr\\.ecr\\.[a-z0-9-]+\\.[a-z0-9.]+|public\\.ecr\\.aws)/[^:@]+([:@].+)?$", var.container_configuration.container_uri))
+    error_message = "`container_uri` must be an image in Amazon ECR or ECR Public, such as `123456789012.dkr.ecr.us-east-1.amazonaws.com/agent:v1`."
   }
 }
 
@@ -373,7 +378,7 @@ variable "lifecycle_configuration" {
 }
 
 variable "filesystem_configuration" {
-  description = "File systems to mount, at most 5. Each entry sets exactly one of `session_storage`, `s3_files_access_point` and `efs_access_point`. Each `mount_path` is one directory below `/mnt`. `file_system_arn` and `read_only` only set the permissions of the IAM role"
+  description = "File systems to mount, at most 5. An access point needs `network_mode` `VPC`. Each entry sets exactly one of `session_storage`, `s3_files_access_point` and `efs_access_point`. Each `mount_path` is one directory below `/mnt`. `file_system_arn` and `read_only` only set the permissions of the IAM role"
   type = list(object({
     session_storage = optional(object({
       mount_path = string
@@ -404,6 +409,14 @@ variable "filesystem_configuration" {
       length([for s in [v.session_storage != null, v.s3_files_access_point != null, v.efs_access_point != null] : s if s]) == 1
     ])
     error_message = "Each `filesystem_configuration` entry must set exactly one of `session_storage`, `s3_files_access_point` and `efs_access_point`."
+  }
+
+  validation {
+    condition = (
+      var.network_configuration.network_mode == "VPC" ||
+      alltrue([for v in var.filesystem_configuration : v.s3_files_access_point == null && v.efs_access_point == null])
+    )
+    error_message = "An access point needs `network_mode` `VPC`."
   }
 }
 
@@ -535,7 +548,7 @@ variable "iam_role_tags" {
 }
 
 variable "iam_role_model_arns" {
-  description = "ARNs of the Bedrock models and inference profiles that the agent can invoke. By default, the role can invoke the model in `bedrock_model_config`. Set this if `model_id` is the ARN of an inference profile, or if callers can select other models. Your list replaces the default"
+  description = "ARNs of the Bedrock models and inference profiles that the agent can invoke. By default, the role can invoke the model in `bedrock_model_config`. Set this if `model_id` is the ARN of an inference profile, if a LiteLLM `model_id` starts with `bedrock/`, or if callers can select other models. Your list replaces the default"
   type        = list(string)
   default     = null
 
@@ -545,6 +558,14 @@ variable "iam_role_model_arns" {
       !can(regex("^arn:.*inference-profile/", var.model.bedrock_model_config.model_id))
     )
     error_message = "`iam_role_model_arns` is required when `model_id` is the ARN of an inference profile. Add the profile and the foundation model ARN of each Region that it routes to."
+  }
+
+  validation {
+    condition = (
+      !var.create || !var.create_iam_role || var.iam_role_model_arns != null ||
+      !can(regex("^bedrock/", var.model.litellm_model_config.model_id))
+    )
+    error_message = "`iam_role_model_arns` is required when a LiteLLM `model_id` starts with `bedrock/`, because that model uses the IAM role."
   }
 }
 

@@ -58,7 +58,8 @@ model = {
 }
 ```
 
-If the key is in your own secret, also add that secret to `iam_role_secret_arns`.
+If the key is in your own secret, also add that secret to `iam_role_secret_arns`. A LiteLLM `model_id`
+that starts with `bedrock/` uses the IAM role and no key, so list its models in `iam_role_model_arns`.
 
 ### Memory
 
@@ -84,7 +85,8 @@ memory = {
 }
 ```
 
-To use no memory, set `memory = { disabled = true }`.
+To use no memory, set `memory = { disabled = true }`. If you change from the managed memory to one of
+these, AWS keeps the old memory, and Terraform does not manage it. Delete it yourself.
 
 ### More Permissions
 
@@ -107,7 +109,7 @@ See [examples/harness](../../examples/harness).
 - **Cost.** AWS has no separate charge for a harness. You pay for the runtime, the memory, the tools and
   the model. The default managed memory also has a cost.
 - **Permissions to deploy.** The identity that runs Terraform needs `iam:PassRole` on the role. AWS also
-  creates a runtime and a memory, so it needs the create, update and delete actions for harnesses,
+  creates a runtime and a memory, so it needs the create, get, update and delete actions for harnesses,
   agent runtimes and memories.
 - **Slow changes.** AWS says that each create or update takes about 4 minutes, and more the first time.
 - **Your own memory with strategies.** Set `retrieval_config`. Without it, the apply fails with
@@ -122,6 +124,9 @@ See [examples/harness](../../examples/harness).
   ```bash
   terraform apply -replace='module.harness.aws_bedrockagentcore_harness.this[0]'
   ```
+- **Private endpoint overrides.** With `private_endpoint_overrides`, the first apply works, but a later
+  update can fail with "inconsistent result after apply". The AWS provider loses the value when it
+  updates a harness.
 - **Removing other settings.** AWS keeps the last value when you remove `allowed_tools`, `truncation`,
   `max_iterations`, `max_tokens` or `timeout_seconds`. Set the value that you want instead.
 - **Tags.** A change of only the tags can fail
@@ -133,6 +138,7 @@ See [examples/harness](../../examples/harness).
   `log_group_name` output to set the retention. `terraform destroy` does not delete the log group.
 - **VPC mode.** AWS requires interface endpoints for `ecr.api` and `ecr.dkr`, and a gateway endpoint for
   Amazon S3. For Bedrock models, add one for `bedrock-runtime`.
+- **File systems.** An EFS or S3 Files access point needs VPC mode. Session storage does not.
 - **Container images.** Build them for `arm64`, with `/bin/bash`, `tar` and a writable `/tmp`. AWS ignores
   the entry point.
 - **Not tested on real AWS yet.** All settings were tested only with a mocked provider.
@@ -169,14 +175,14 @@ See [examples/harness](../../examples/harness).
 | ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_allowed_tools"></a> [allowed\_tools](#input\_allowed\_tools) | Tools that the model can select. Use `shell` for a built-in tool, `@<name>` for a tool in `tools` and `@<name>/<tool>` for one tool of a gateway or MCP server. By default, AWS allows all tools in `tools` and most built-in tools, which include a shell and file access | `list(string)` | `null` | no |
 | <a name="input_authorizer_configuration"></a> [authorizer\_configuration](#input\_authorizer\_configuration) | JWT authorization for callers. When this is not set, callers use IAM (SigV4). Tokens must match every rule that you set | <pre>object({<br/>    custom_jwt_authorizer = object({<br/>      discovery_url    = string<br/>      allowed_audience = optional(set(string))<br/>      allowed_clients  = optional(set(string))<br/>      allowed_scopes   = optional(set(string))<br/>      allowed_workload_configuration = optional(object({<br/>        hosting_environments = optional(list(string), [])<br/>        workload_identities  = optional(list(string))<br/>      }))<br/>      custom_claims = optional(list(object({<br/>        inbound_token_claim_name       = string<br/>        inbound_token_claim_value_type = string<br/>        claim_match_operator           = string<br/>        match_value_string             = optional(string)<br/>        match_value_string_list        = optional(set(string))<br/>      })), [])<br/>      private_endpoint = optional(object({<br/>        managed_vpc_resource = optional(object({<br/>          endpoint_ip_address_type = optional(string, "IPV4")<br/>          routing_domain           = optional(string)<br/>          security_group_ids       = optional(set(string))<br/>          subnet_ids               = set(string)<br/>          tags                     = optional(map(string))<br/>          vpc_identifier           = string<br/>        }))<br/>        self_managed_lattice_resource = optional(object({<br/>          resource_configuration_identifier = string<br/>        }))<br/>      }))<br/>      private_endpoint_overrides = optional(map(object({<br/>        managed_vpc_resource = optional(object({<br/>          endpoint_ip_address_type = optional(string, "IPV4")<br/>          routing_domain           = optional(string)<br/>          security_group_ids       = optional(set(string))<br/>          subnet_ids               = set(string)<br/>          tags                     = optional(map(string))<br/>          vpc_identifier           = string<br/>        }))<br/>        self_managed_lattice_resource = optional(object({<br/>          resource_configuration_identifier = string<br/>        }))<br/>      })), {})<br/>    })<br/>  })</pre> | `null` | no |
-| <a name="input_container_configuration"></a> [container\_configuration](#input\_container\_configuration) | Container image that the agent works in, for your own tools and packages. `container_uri` is an image in a private Amazon ECR repository. AWS uses its own image by default | <pre>object({<br/>    container_uri = string<br/>  })</pre> | `null` | no |
+| <a name="input_container_configuration"></a> [container\_configuration](#input\_container\_configuration) | Container image that the agent works in, for your own tools and packages. `container_uri` is an image in Amazon ECR or ECR Public. AWS uses its own image by default | <pre>object({<br/>    container_uri = string<br/>  })</pre> | `null` | no |
 | <a name="input_create"></a> [create](#input\_create) | Determines whether resources will be created (affects all resources) | `bool` | `true` | no |
 | <a name="input_create_iam_role"></a> [create\_iam\_role](#input\_create\_iam\_role) | Determines whether the IAM role that the agent runs with is created | `bool` | `true` | no |
 | <a name="input_environment_variables"></a> [environment\_variables](#input\_environment\_variables) | Environment variables for the agent. Do not put secrets here, because they are readable in the harness configuration and in the Terraform state. To remove all variables, use `{}` | `map(string)` | `null` | no |
-| <a name="input_filesystem_configuration"></a> [filesystem\_configuration](#input\_filesystem\_configuration) | File systems to mount, at most 5. Each entry sets exactly one of `session_storage`, `s3_files_access_point` and `efs_access_point`. Each `mount_path` is one directory below `/mnt`. `file_system_arn` and `read_only` only set the permissions of the IAM role | <pre>list(object({<br/>    session_storage = optional(object({<br/>      mount_path = string<br/>    }))<br/>    s3_files_access_point = optional(object({<br/>      access_point_arn = string<br/>      mount_path       = string<br/>      read_only        = optional(bool, false)<br/>    }))<br/>    efs_access_point = optional(object({<br/>      access_point_arn = string<br/>      file_system_arn  = string<br/>      mount_path       = string<br/>      read_only        = optional(bool, false)<br/>    }))<br/>  }))</pre> | `[]` | no |
+| <a name="input_filesystem_configuration"></a> [filesystem\_configuration](#input\_filesystem\_configuration) | File systems to mount, at most 5. An access point needs `network_mode` `VPC`. Each entry sets exactly one of `session_storage`, `s3_files_access_point` and `efs_access_point`. Each `mount_path` is one directory below `/mnt`. `file_system_arn` and `read_only` only set the permissions of the IAM role | <pre>list(object({<br/>    session_storage = optional(object({<br/>      mount_path = string<br/>    }))<br/>    s3_files_access_point = optional(object({<br/>      access_point_arn = string<br/>      mount_path       = string<br/>      read_only        = optional(bool, false)<br/>    }))<br/>    efs_access_point = optional(object({<br/>      access_point_arn = string<br/>      file_system_arn  = string<br/>      mount_path       = string<br/>      read_only        = optional(bool, false)<br/>    }))<br/>  }))</pre> | `[]` | no |
 | <a name="input_iam_role_arn"></a> [iam\_role\_arn](#input\_iam\_role\_arn) | ARN of an existing IAM role for the agent. Required when `create_iam_role` is `false` | `string` | `null` | no |
 | <a name="input_iam_role_description"></a> [iam\_role\_description](#input\_iam\_role\_description) | Description of the IAM role | `string` | `"Allows an Amazon Bedrock AgentCore harness to run an agent"` | no |
-| <a name="input_iam_role_model_arns"></a> [iam\_role\_model\_arns](#input\_iam\_role\_model\_arns) | ARNs of the Bedrock models and inference profiles that the agent can invoke. By default, the role can invoke the model in `bedrock_model_config`. Set this if `model_id` is the ARN of an inference profile, or if callers can select other models. Your list replaces the default | `list(string)` | `null` | no |
+| <a name="input_iam_role_model_arns"></a> [iam\_role\_model\_arns](#input\_iam\_role\_model\_arns) | ARNs of the Bedrock models and inference profiles that the agent can invoke. By default, the role can invoke the model in `bedrock_model_config`. Set this if `model_id` is the ARN of an inference profile, if a LiteLLM `model_id` starts with `bedrock/`, or if callers can select other models. Your list replaces the default | `list(string)` | `null` | no |
 | <a name="input_iam_role_name"></a> [iam\_role\_name](#input\_iam\_role\_name) | Name to use on the IAM role | `string` | `"agentcore-harness"` | no |
 | <a name="input_iam_role_path"></a> [iam\_role\_path](#input\_iam\_role\_path) | Path of the IAM role | `string` | `null` | no |
 | <a name="input_iam_role_permissions_boundary"></a> [iam\_role\_permissions\_boundary](#input\_iam\_role\_permissions\_boundary) | ARN of the policy that is used to set the permissions boundary for the IAM role | `string` | `null` | no |
@@ -198,7 +204,7 @@ See [examples/harness](../../examples/harness).
 | <a name="input_timeout_seconds"></a> [timeout\_seconds](#input\_timeout\_seconds) | Maximum time for each invocation, in seconds. AWS uses 3600 by default | `number` | `null` | no |
 | <a name="input_timeouts"></a> [timeouts](#input\_timeouts) | Create, update and delete timeouts of the harness | <pre>object({<br/>    create = optional(string)<br/>    update = optional(string)<br/>    delete = optional(string)<br/>  })</pre> | `null` | no |
 | <a name="input_tools"></a> [tools](#input\_tools) | A map of tools for the agent. The key is the default `name`. Each entry sets exactly one tool type. `agentcore_browser = {}` and `agentcore_code_interpreter = {}` use the ones that AWS manages. A gateway uses IAM by default. In `headers`, `${<ARN of an API key credential provider>}` is replaced with the API key. `input_schema` is a JSON string. Your code runs an `inline_function`, not AWS | <pre>map(object({<br/>    name = optional(string)<br/>    agentcore_browser = optional(object({<br/>      browser_arn = optional(string)<br/>    }))<br/>    agentcore_code_interpreter = optional(object({<br/>      code_interpreter_arn = optional(string)<br/>    }))<br/>    agentcore_gateway = optional(object({<br/>      gateway_arn = string<br/>      outbound_auth = optional(object({<br/>        aws_iam = optional(bool)<br/>        none    = optional(bool)<br/>        oauth = optional(object({<br/>          provider_arn       = string<br/>          scopes             = list(string)<br/>          grant_type         = optional(string)<br/>          custom_parameters  = optional(map(string))<br/>          default_return_url = optional(string)<br/>        }))<br/>      }), { aws_iam = true })<br/>    }))<br/>    inline_function = optional(object({<br/>      description  = string<br/>      input_schema = string<br/>    }))<br/>    remote_mcp = optional(object({<br/>      url     = string<br/>      headers = optional(map(string), {})<br/>    }))<br/>  }))</pre> | `{}` | no |
-| <a name="input_truncation"></a> [truncation](#input\_truncation) | How the harness shortens a long conversation. `strategy` is `sliding_window`, `summarization` or `none`. Only the configuration of that strategy applies | <pre>object({<br/>    strategy = string<br/>    sliding_window = optional(object({<br/>      messages_count = number<br/>    }))<br/>    summarization = optional(object({<br/>      preserve_recent_messages    = optional(number, 10)<br/>      summarization_system_prompt = optional(string)<br/>      summary_ratio               = optional(number, 0.3)<br/>    }))<br/>  })</pre> | `null` | no |
+| <a name="input_truncation"></a> [truncation](#input\_truncation) | How the harness shortens a long conversation. `strategy` is `sliding_window`, `summarization` or `none`. `sliding_window` and `summarization` need the configuration with the same name, for which `summarization = {}` uses the defaults of AWS | <pre>object({<br/>    strategy = string<br/>    sliding_window = optional(object({<br/>      messages_count = number<br/>    }))<br/>    summarization = optional(object({<br/>      preserve_recent_messages    = optional(number, 10)<br/>      summarization_system_prompt = optional(string)<br/>      summary_ratio               = optional(number, 0.3)<br/>    }))<br/>  })</pre> | `null` | no |
 
 ## Outputs
 

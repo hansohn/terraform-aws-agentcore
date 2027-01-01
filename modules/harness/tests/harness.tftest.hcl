@@ -368,9 +368,9 @@ run "container" {
     condition = (
       aws_bedrockagentcore_harness.this[0].environment_artifact[0].container_configuration[0].container_uri == "210987654321.dkr.ecr.us-west-2.amazonaws.com/agents/tools:v1" &&
       one([for s in data.aws_iam_policy_document.this[0].statement : one(s.resources) if s.sid == "AgentCorePullImage"]) == "arn:aws:ecr:us-west-2:210987654321:repository/agents/tools" &&
-      length([for s in data.aws_iam_policy_document.this[0].statement : s if s.sid == "AgentCorePublicRegistryToken"]) == 0
+      length([for s in data.aws_iam_policy_document.this[0].statement : s if s.sid == "AgentCorePublicRegistryToken"]) == 1
     )
-    error_message = "The role should pull only your image."
+    error_message = "The role should pull your image and the image that AWS manages."
   }
 }
 
@@ -402,6 +402,66 @@ run "vpc" {
   assert {
     condition     = length(aws_bedrockagentcore_harness.this[0].environment[0].agentcore_runtime_environment[0].filesystem_configuration) == 2 && contains(flatten([for s in data.aws_iam_policy_document.this[0].statement : s.actions]), "elasticfilesystem:ClientMount") && !contains(flatten([for s in data.aws_iam_policy_document.this[0].statement : s.actions]), "elasticfilesystem:ClientWrite")
     error_message = "A read-only mount should not get write permissions."
+  }
+}
+
+run "container_in_vpc" {
+  command = apply
+
+  variables {
+    container_configuration = { container_uri = "210987654321.dkr.ecr.us-west-2.amazonaws.com/agents/tools:v1" }
+    network_configuration = {
+      network_mode        = "VPC"
+      network_mode_config = { security_groups = ["sg-1"], subnets = ["subnet-1"] }
+    }
+  }
+
+  assert {
+    condition = (
+      toset(one([for s in data.aws_iam_policy_document.this[0].statement : s.resources if s.sid == "AgentCorePullImage"])) ==
+      toset(["arn:aws:ecr:us-west-2:210987654321:repository/agents/tools", "arn:aws:ecr:us-east-1:*:repository/harness-*"]) &&
+      length([for s in data.aws_iam_policy_document.this[0].statement : s if s.sid == "AgentCorePublicRegistryToken"]) == 0
+    )
+    error_message = "In VPC mode, the role should pull both images from private repositories."
+  }
+}
+
+run "public_container" {
+  command = apply
+
+  variables {
+    container_configuration = { container_uri = "public.ecr.aws/docker/library/node:slim" }
+  }
+
+  assert {
+    condition     = length([for s in data.aws_iam_policy_document.this[0].statement : s if s.sid == "AgentCorePullImage"]) == 0 && length([for s in data.aws_iam_policy_document.this[0].statement : s if s.sid == "AgentCorePublicRegistryToken"]) == 1
+    error_message = "A public image needs no access to a private repository."
+  }
+}
+
+run "skill_without_slash" {
+  command = apply
+
+  variables {
+    skills = [{ s3 = { uri = "s3://team-skills/support" } }]
+  }
+
+  assert {
+    condition     = one([for s in data.aws_iam_policy_document.this[0].statement : one(s.resources) if s.sid == "AgentCoreReadSkills"]) == "arn:aws:s3:::team-skills/support/*"
+    error_message = "The role should not read other prefixes with the same start."
+  }
+}
+
+run "default_summarization" {
+  command = apply
+
+  variables {
+    truncation = { strategy = "summarization", summarization = {} }
+  }
+
+  assert {
+    condition     = aws_bedrockagentcore_harness.this[0].truncation[0].config[0].summarization[0].preserve_recent_messages == 10
+    error_message = "The defaults of AWS should be sent."
   }
 }
 
@@ -616,16 +676,6 @@ run "rejects_profile_arn_without_models" {
   expect_failures = [var.iam_role_model_arns]
 }
 
-run "rejects_public_image" {
-  command = plan
-
-  variables {
-    container_configuration = { container_uri = "public.ecr.aws/example/agent:v1" }
-  }
-
-  expect_failures = [var.container_configuration]
-}
-
 run "rejects_vpc_without_subnets" {
   command = plan
 
@@ -674,4 +724,54 @@ run "rejects_missing_role" {
   }
 
   expect_failures = [var.iam_role_arn]
+}
+
+run "rejects_other_registry" {
+  command = plan
+
+  variables {
+    container_configuration = { container_uri = "docker.io/library/node:slim" }
+  }
+
+  expect_failures = [var.container_configuration]
+}
+
+run "rejects_truncation_without_settings" {
+  command = plan
+
+  variables {
+    truncation = { strategy = "sliding_window" }
+  }
+
+  expect_failures = [var.truncation]
+}
+
+run "rejects_litellm_bedrock_without_models" {
+  command = plan
+
+  variables {
+    model = { litellm_model_config = { model_id = "bedrock/us.amazon.nova-micro-v1:0" } }
+  }
+
+  expect_failures = [var.iam_role_model_arns]
+}
+
+run "rejects_access_point_in_public_mode" {
+  command = plan
+
+  variables {
+    filesystem_configuration = [{ efs_access_point = { access_point_arn = "arn", file_system_arn = "arn", mount_path = "/mnt/efs" } }]
+  }
+
+  expect_failures = [var.filesystem_configuration]
+}
+
+run "rejects_no_strategies" {
+  command = plan
+
+  variables {
+    memory = { managed_memory_configuration = { strategies = [] } }
+  }
+
+  expect_failures = [var.memory]
 }

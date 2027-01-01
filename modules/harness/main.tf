@@ -513,11 +513,11 @@ locals {
     null
   ) : null
 
-  # AWS keeps its own image in ECR Public, and in a private repository for VPC mode.
-  image_repository_arns = (
-    var.container_configuration != null ? ["arn:${local.partition}:ecr:${local.image.region}:${local.image.account}:repository/${local.image.repository}"] :
-    var.network_configuration.network_mode == "VPC" ? ["arn:${local.partition}:ecr:${local.region}:*:repository/harness-*"] :
-    []
+  # AWS pulls its own image for every harness, also when you set yours. That image is in ECR
+  # Public, or in a private repository for VPC mode.
+  image_repository_arns = concat(
+    local.image != null ? ["arn:${local.partition}:ecr:${local.image.region}:${local.image.account}:repository/${local.image.repository}"] : [],
+    var.network_configuration.network_mode == "VPC" ? ["arn:${local.partition}:ecr:${local.region}:*:repository/harness-*"] : [],
   )
 
   # Without `memory`, AWS creates a managed memory. Its name starts with the harness name.
@@ -696,7 +696,7 @@ data "aws_iam_policy_document" "this" {
 
   # These actions do not support resource-level permissions.
   dynamic "statement" {
-    for_each = length(local.image_repository_arns) == 0 ? [1] : []
+    for_each = var.network_configuration.network_mode == "PUBLIC" ? [1] : []
 
     content {
       sid       = "AgentCorePublicRegistryToken"
@@ -838,7 +838,7 @@ data "aws_iam_policy_document" "this" {
     content {
       sid       = "AgentCoreReadSkills"
       actions   = ["s3:GetObject"]
-      resources = [for v in local.skill_uris : "arn:${local.partition}:s3:::${v}*"]
+      resources = [for v in local.skill_uris : "arn:${local.partition}:s3:::${trimsuffix(v, "/")}/*"]
     }
   }
 
@@ -874,19 +874,6 @@ data "aws_iam_policy_document" "this" {
 
     content {
       actions   = [statement.value.service == "s3files" ? "s3files:GetAccessPoint" : "elasticfilesystem:DescribeAccessPoints"]
-      resources = [statement.value.file_system_arn, statement.value.access_point_arn]
-    }
-  }
-
-  # A runtime outside your VPC mounts the file system through a regional endpoint.
-  dynamic "statement" {
-    for_each = var.network_configuration.network_mode == "PUBLIC" ? local.mounts : []
-
-    content {
-      actions = concat(
-        ["${statement.value.service}:CreateMountSession", "${statement.value.service}-endpoint:ClientMount"],
-        statement.value.read_only ? [] : ["${statement.value.service}-endpoint:ClientWrite"],
-      )
       resources = [statement.value.file_system_arn, statement.value.access_point_arn]
     }
   }
