@@ -121,16 +121,19 @@ See [examples/memory](../../examples/memory).
     to   = module.memory.aws_bedrockagentcore_memory_strategy.this["knowledge"]
   }
   ```
-- **Stop the stream.** If you remove `stream_delivery_resources`, the AWS provider probably does not
-  tell AWS to stop, so your records can still go to the stream. Stop it with the AWS CLI first:
+- **Stop the stream.** If you remove `stream_delivery_resources`, Terraform reports success, but AWS
+  keeps the stream, and each plan shows the same change. Stop the stream with the AWS CLI first:
 
   ```bash
   aws bedrock-agentcore-control update-memory --memory-id <memory-id> \
     --stream-delivery-resources '{"resources":[]}'
   ```
 - **Remove the role.** When you remove the last `CUSTOM` strategy or the stream, the module deletes
-  its role. The memory can keep the ARN of the deleted role and show a difference in each plan. To
+  its role. The memory keeps the ARN of the deleted role and shows a difference in each plan. To
   prevent this, pass your own role in `iam_role_arn`.
+- **Slow changes.** In our test, AWS deleted strategies one at a time, in about 2.5 minutes each. A
+  memory with three strategies took 7 minutes to create and almost 10 minutes to delete. Use
+  credentials that stay valid for long enough.
 - **Namespaces.** A namespace decides which records a search can return. The defaults keep actors
   apart: `/strategy/{memoryStrategyId}/actor/{actorId}/`, and one level more for the session of a
   summary. Start and end your own templates with `/`.
@@ -148,8 +151,13 @@ See [examples/memory](../../examples/memory).
 - **Resource policy.** The
   [AWS page](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/resource-based-policies.html)
   does not say clearly if a policy that does not name a caller blocks that caller. Allow each caller
-  that you need, also in your own account.
-- **Not tested on real AWS.** This module was tested only with a mocked provider.
+  that you need, also in your own account. In our test of a gateway, such a policy did not block a
+  different role in the same account. To block other callers, add a `Deny` statement with an
+  `aws:PrincipalArn` condition.
+- **Tested on real AWS.** Events, and the records of a `USER_PREFERENCE` strategy. These were created,
+  but we did not check their records: `SEMANTIC`, `SUMMARIZATION` and `SEMANTIC_OVERRIDE` strategies,
+  and a stream. The command that stops the stream works. Other strategies and settings were tested
+  only with a mocked provider.
 - **Not supported.** Custom namespace variables, because the AWS provider does not have them yet
   ([#50768](https://github.com/hashicorp/terraform-provider-aws/issues/50768)).
 

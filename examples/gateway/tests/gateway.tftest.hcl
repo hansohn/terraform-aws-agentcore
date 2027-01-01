@@ -60,4 +60,9 @@ run "default" {
     condition     = output.targets["orders"].name == "orders"
     error_message = "The target should be created."
   }
+
+  assert {
+    condition     = local.mcp_version == one(regex("MCP-Protocol-Version: ([0-9-]+)", file("README.md")))
+    error_message = "The gateway should accept the MCP version in the README."
+  }
 }

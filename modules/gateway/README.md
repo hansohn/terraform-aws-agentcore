@@ -156,23 +156,32 @@ See [examples/gateway](../../examples/gateway).
   module rejects other keywords, such as `enum`, and schemas with more than 6 nested levels.
 - **Changes that replace.** A change to `name`, `authorizer_type` or `protocol_type` replaces the
   gateway and changes its URL. A change to the name or type of a target replaces the target.
-- **Rename a target.** If a rule uses the target, AWS can reject the change. Point the rule to a
-  different target first.
 - **Similar names.** AWS adds a random ID to the name of a gateway. The role of `tools` therefore also
   trusts a gateway in your account with a name such as `tools-prod`.
+- **MCP versions.** A gateway accepts only the versions in `supported_versions`. In our test, a gateway
+  without this setting accepted only `2025-03-26`. Set the versions that your clients send.
+- **Add a policy engine.** If you add one to an existing gateway, the first apply can fail with
+  `Access denied while calling GetPolicyEngine`, because the new permission of the role is not active
+  yet. Run the apply again.
 - **Semantic search.** AWS describes it as an option that you select when you create the gateway. Decide
   before you create it.
 - **MCP servers.** AWS reads the tools when you create or update the target. If the tools change later,
   call `SynchronizeGatewayTargets`, or use `listing_mode = "DYNAMIC"`.
 - **API Gateway.** The identity that runs Terraform needs permission for `GetExport` on the API. The API
   must be a public REST API in the same account and Region.
+- **API errors.** With the default `exception_level`, the gateway replaced a 404 response of the API
+  with "An internal error occurred" in our test. To tell an agent that something does not exist, return
+  status 200 with a message. We did not test `DEBUG`, which returns detailed errors to callers.
 - **Encryption.** With `kms_key_arn`, the key policy must also let the role use the key. Schemas in a
   bucket with its own KMS key need `kms:Decrypt` in `source_iam_role_policy_documents`.
 - **Resource policy.** The
   [AWS page](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/resource-based-policies.html)
-  does not say clearly if a policy that does not name a caller blocks that caller. Allow each caller
-  that you need, also in your own account.
-- **Not tested on real AWS.** This module was tested only with a mocked provider.
+  does not say clearly if a policy that does not name a caller blocks that caller. In our test, a policy
+  that allowed only one role did not block a different role in the same account. To block other
+  callers, add a `Deny` statement with an `aws:PrincipalArn` condition.
+- **Tested on real AWS.** Calls to a Lambda function, and to an API Gateway API with an API key. These
+  were created, but no request used them: a passthrough target with a static rule, and a policy engine
+  without policies. Other targets, credentials and settings were tested only with a mocked provider.
 - **Not supported.** Rate limits, model rules and fallbacks, streaming interceptors, JWT-SVID
   credentials and workload identity templates, because the AWS provider does not have them yet.
 

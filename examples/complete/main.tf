@@ -36,6 +36,9 @@ locals {
     REGION                  = local.region
   }
 
+  # The version that app/main.py sends. A gateway rejects versions that it does not list.
+  mcp_version = "2025-11-25"
+
   tags = {
     Example    = local.name
     GithubRepo = "terraform-aws-agentcore"
@@ -124,6 +127,8 @@ module "gateway" {
 
   name        = "example-complete"
   description = "Tools for a support agent"
+
+  protocol_configuration = { mcp = { supported_versions = [local.mcp_version] } }
 
   targets = {
     orders = {
@@ -291,13 +296,23 @@ resource "aws_api_gateway_integration_response" "get_order" {
 resource "aws_api_gateway_deployment" "orders" {
   rest_api_id = aws_api_gateway_rest_api.orders.id
 
-  # Deploys the API again when it changes.
+  # Deploys the API again when it changes. The hash uses only values that this file sets, because AWS
+  # fills in the others after the first apply. If you set more arguments, such as `uri`, add them here.
   triggers = {
     redeployment = sha1(jsonencode([
-      aws_api_gateway_resource.order,
-      aws_api_gateway_method.get_order,
-      aws_api_gateway_integration.get_order,
-      aws_api_gateway_integration_response.get_order,
+      aws_api_gateway_resource.orders.path_part,
+      aws_api_gateway_resource.order.path_part,
+      aws_api_gateway_method.get_order.http_method,
+      aws_api_gateway_method.get_order.operation_name,
+      aws_api_gateway_method.get_order.authorization,
+      aws_api_gateway_method.get_order.api_key_required,
+      aws_api_gateway_method.get_order.request_parameters,
+      aws_api_gateway_integration.get_order.type,
+      aws_api_gateway_integration.get_order.request_templates,
+      { for k, v in aws_api_gateway_method_response.get_order : k => v.response_models },
+      { for k, v in aws_api_gateway_integration_response.get_order : k => v.response_templates },
+      # AWS returns an empty string for a pattern that is not set.
+      { for k, v in aws_api_gateway_integration_response.get_order : k => try(coalesce(v.selection_pattern), "") },
     ]))
   }
 
