@@ -127,6 +127,11 @@ run "default" {
   }
 
   assert {
+    condition     = local.environment_variables.MODEL_ID == "global.amazon.nova-2-lite-v1:0"
+    error_message = "The agent should call the inference profile that its role can use."
+  }
+
+  assert {
     condition     = aws_api_gateway_method.get_order.api_key_required && aws_api_gateway_usage_plan_key.orders.key_id == aws_api_gateway_api_key.orders.id
     error_message = "The API should accept only calls with the key."
   }

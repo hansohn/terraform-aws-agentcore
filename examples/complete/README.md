@@ -82,8 +82,9 @@ groups, so Terraform does not delete them.
 - **Errors of the API.** In our test, the gateway answered "An internal error occurred" for an unknown
   order, for which the API returns status 404. To tell the agent that an order does not exist, return
   status 200 with a message.
-- **Regions.** The `global.` model ID can send requests to any commercial Region. To keep them in one
-  geography, use an ID such as `us.amazon.nova-2-lite-v1:0`, and change `iam_role_model_arns`.
+- **Regions.** The `global.` inference profile can send requests to any commercial Region. To keep them in
+  one geography, replace `global.` in `main.tf` with a prefix such as `us.`. In `model_arns`, replace the
+  ARN without a Region with the ARN of the model in each Region of that profile.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
