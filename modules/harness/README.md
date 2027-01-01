@@ -14,7 +14,7 @@ module "harness" {
   version = "~> 0.2.0"
 
   name          = "support"
-  model         = { bedrock_model_config = { model_id = "openai.gpt-oss-120b-1:0" } }
+  model         = { bedrock_model_config = { model_id = "openai.gpt-oss-120b-1:0", temperature = 0 } }
   system_prompt = "You help customers of an online shop."
 }
 ```

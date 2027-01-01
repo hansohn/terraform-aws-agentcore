@@ -18,7 +18,7 @@ locals {
   # Bucket names are global, so include the account ID.
   bucket_name = "${local.name}-${local.account_id}"
 
-  # An open-weight model that calls tools reliably and needs no use case form.
+  # An open-weight model that needs no use case form. The agent sets its temperature to 0.
   model_id = "openai.gpt-oss-120b-1:0"
 
   model_arns = ["arn:${local.partition}:bedrock:${local.region}::foundation-model/${local.model_id}"]
