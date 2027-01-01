@@ -98,6 +98,8 @@ def call_tool(use):
         result = gateway("tools/call", {"name": use["name"], "arguments": use["input"]})
         text = "\n".join(part["text"] for part in result["content"] if part["type"] == "text")
         status = "error" if result.get("isError") else "success"
+        if status == "error":
+            logging.warning("tool %s returned an error: %s", use["name"], text)
     except Exception:
         logging.exception("tool %s failed", use["name"])
         text, status = "The tool failed.", "error"
@@ -151,20 +153,18 @@ def answer(customer, session_id, prompt):
             system=[{"text": system}],
             messages=messages,
             toolConfig={"tools": tools},
-            # The reasoning of the model counts as output, so leave room for it. With the default
-            # temperature, gpt-oss-120b often sent a wrong input to the tool.
-            inferenceConfig={"maxTokens": 4000, "temperature": 0},
+            inferenceConfig={"maxTokens": 1000},
         )
         message = response["output"]["message"]
         messages.append(message)
         uses = [part["toolUse"] for part in message["content"] if "toolUse" in part]
         if not uses:
+            text = "".join(part.get("text", "") for part in message["content"]) or "Sorry, I have no answer."
             break
         messages.append({"role": "user", "content": [call_tool(use) for use in uses]})
     else:
-        raise RuntimeError("the model used too many tools")
-
-    text = "".join(part.get("text", "") for part in message["content"]) or "Sorry, I have no answer."
+        logging.error("no answer after %d rounds of tool calls", MAX_TOOL_ROUNDS)
+        text = "Sorry, I could not look that up. Please try again later."
 
     # One event for each turn, so the history always alternates between user and assistant.
     try:

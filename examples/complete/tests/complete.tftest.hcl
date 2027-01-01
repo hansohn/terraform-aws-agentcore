@@ -118,11 +118,17 @@ run "default" {
   }
 
   assert {
-    condition = (
-      local.environment_variables.MODEL_ID == "openai.gpt-oss-120b-1:0" &&
-      one(local.model_arns) == "arn:aws:bedrock:us-east-1::foundation-model/openai.gpt-oss-120b-1:0"
-    )
-    error_message = "The agent should call the model that its role can use."
+    condition = toset(local.model_arns) == toset([
+      "arn:aws:bedrock:us-east-1:123456789012:inference-profile/global.amazon.nova-2-lite-v1:0",
+      "arn:aws:bedrock:us-east-1::foundation-model/amazon.nova-2-lite-v1:0",
+      "arn:aws:bedrock:::foundation-model/amazon.nova-2-lite-v1:0",
+    ])
+    error_message = "A global inference profile needs the profile and both forms of the model ARN."
+  }
+
+  assert {
+    condition     = local.environment_variables.MODEL_ID == "global.amazon.nova-2-lite-v1:0"
+    error_message = "The agent should call the inference profile that its role can use."
   }
 
   assert {
