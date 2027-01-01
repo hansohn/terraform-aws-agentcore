@@ -25,5 +25,10 @@ for event in response["stream"]:
         print(event["contentBlockDelta"]["delta"].get("text", ""), end="", flush=True)
     elif "messageStop" in event:
         print()
-    elif "runtimeClientError" in event:
-        sys.exit(f"Error: {event['runtimeClientError']['message']}")
+        reason = event["messageStop"]["stopReason"]
+        if reason not in ("end_turn", "tool_use", "tool_result"):
+            sys.exit(f"The agent stopped early: {reason}")
+    else:
+        for name in ("internalServerException", "runtimeClientError", "validationException"):
+            if name in event:
+                sys.exit(f"{name}: {event[name].get('message', 'no message')}")
