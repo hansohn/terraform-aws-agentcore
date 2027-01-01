@@ -47,7 +47,7 @@ names). For guardrails, inference profiles and knowledge bases, use
 | [memory](modules/memory) | Short-term memory, and strategies for long-term memory | Available |
 | [identity](modules/identity) | Workload identities, API keys and OAuth clients for agents | Available |
 | [gateway](modules/gateway) | One address for tools, APIs, agents and models, with routing rules and a least-privilege role | Available |
-| policy | Rules for what agents can do | Planned for v0.2 |
+| [policy](modules/policy) | Policy engine and Cedar policies that decide which tools a caller can use, and with which input | In v0.2 |
 | token-vault | Encryption key of the account's token vault | Planned for v0.2 |
 | browser, code-interpreter | Built-in tools | Planned for v0.3 |
 | evaluation | Quality scoring | Planned for v0.3 |
@@ -143,6 +143,37 @@ module "gateway" {
 }
 ```
 
+### Policy
+
+```hcl
+module "policy" {
+  source  = "hansohn/agentcore/aws//modules/policy"
+  version = "~> 0.2.0"
+
+  name = "support"
+
+  policies = {
+    small_refunds = {
+      definition = {
+        cedar = {
+          statement = <<-EOT
+            permit(
+              principal is AgentCore::IamEntity,
+              action == AgentCore::Action::"${module.gateway.targets["orders"].name}___refund_order",
+              resource == AgentCore::Gateway::"${module.gateway.gateway_arn}"
+            )
+            when { context.input.amount <= 5000 };
+          EOT
+        }
+      }
+    }
+  }
+}
+```
+
+The gateway must use the engine, and have the tool that the policy names. See the
+[module README](modules/policy).
+
 ## Examples
 
 - [Complete](examples/complete) - A support agent that uses all the modules together
@@ -151,6 +182,7 @@ module "gateway" {
 - [Memory](examples/memory) - Short-term memory with three built-in strategies
 - [Identity](examples/identity) - A workload identity, an API key and an OAuth client
 - [Gateway](examples/gateway) - An MCP server with a Lambda function as its tool
+- [Policy](examples/policy) - A gateway that lets callers refund small amounts only
 
 ## Development
 
