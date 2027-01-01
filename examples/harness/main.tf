@@ -20,10 +20,10 @@ module "harness" {
 
   name = "example_analyst"
 
-  # The `global.` inference profile can send a request to any commercial Region.
+  # An open-weight model that calls tools reliably and needs no use case form.
   model = {
     bedrock_model_config = {
-      model_id    = "global.amazon.nova-2-lite-v1:0"
+      model_id    = "openai.gpt-oss-120b-1:0"
       temperature = 0
     }
   }

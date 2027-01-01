@@ -3,7 +3,7 @@
 Configuration in this directory creates an agent with the [harness](../../modules/harness) module. AWS
 runs the agent, so there is no agent code:
 
-- A data analyst that uses an Amazon Nova model and the code interpreter that AWS manages.
+- A data analyst that uses the gpt-oss-120b model from OpenAI and the code interpreter that AWS manages.
 - Access to that one tool only. The built-in tools, such as the shell, are off.
 - A managed memory that keeps events for 7 days and remembers facts.
 
@@ -29,6 +29,8 @@ uv run --with boto3 ask.py "$(terraform output -raw harness_arn)" "$SESSION" "Di
 ```
 
 The second answer uses the conversation in the memory.
+
+The model must be available in your Region. To use a different one, change `model_id` in `main.tf`.
 
 Run `terraform destroy` when you are done. It deletes the harness and its managed memory. AWS creates
 the log group, so Terraform does not delete it. The `log_group_name` output has its name.
