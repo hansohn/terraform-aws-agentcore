@@ -122,7 +122,8 @@ See [examples/identity](../../examples/identity).
   new `callback_url` with the vendor.
 - **Encryption.** Each account has one token vault in each Region. A separate `token-vault` module
   will manage its KMS key, because it applies to all agents in the account.
-- **Not tested on real AWS.** This module was tested only with a mocked provider.
+- **Tested on real AWS.** Creating each type of resource, and using an API key from a gateway. OAuth
+  clients were created, but not used to get a token.
 - **Not supported.** Private certificate authorities and the token refresh configuration
   ([#51928](https://github.com/hashicorp/terraform-provider-aws/issues/51928)), because the AWS
   provider does not have them yet.

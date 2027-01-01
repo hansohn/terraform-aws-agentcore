@@ -25,7 +25,7 @@ uv pip install --python-version 3.13 --python-platform aarch64-manylinux2014 \
 cp app/main.py build/
 ```
 
-Create the resources:
+Create the resources. This took 7 minutes in our test, because AWS creates the memory slowly:
 
 ```bash
 terraform init
@@ -79,6 +79,9 @@ groups, so Terraform does not delete them.
   ```bash
   terraform apply -replace='module.gateway.aws_bedrockagentcore_gateway_target.this["orders"]'
   ```
+- **Errors of the API.** In our test, the gateway replaced the 404 response for an unknown order with
+  "An internal error occurred". To tell the agent that an order does not exist, return status 200 with
+  a message.
 - **Regions.** The `global.` model ID can send requests to any commercial Region. To keep them in one
   geography, use an ID such as `us.amazon.nova-2-lite-v1:0`, and change `iam_role_model_arns`.
 

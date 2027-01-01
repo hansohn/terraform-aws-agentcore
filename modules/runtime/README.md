@@ -87,6 +87,8 @@ See [examples/runtime](../../examples/runtime).
   ([#51424](https://github.com/hashicorp/terraform-provider-aws/issues/51424)).
 - **Platform version.** AWS uses `V2` for new runtimes in most Regions. `V2` starts an agent from a
   snapshot, and a create or update can take some minutes. Set `platform_version = "V1"` to go back.
+- **Slow changes.** In our test, one endpoint took 4 minutes to create, and a runtime and its endpoint
+  took about 7 minutes to delete. Use credentials that stay valid for long enough.
 - **Secrets.** `environment_variables` are not secret. Read secrets from AWS Secrets Manager or use
   AgentCore Identity.
 - **Logs.** AWS creates a log group for each endpoint when the runtime starts, and the logs never
@@ -105,15 +107,17 @@ See [examples/runtime](../../examples/runtime).
 - **Resource policy, same account.** The
   [AWS page](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/resource-based-policies.html)
   does not say clearly if a policy that does not name a caller blocks that caller. Allow each caller
-  that you need, also in your own account. To block all others, add a `Deny` statement with an
+  that you need, also in your own account. In our test of a gateway, such a policy did not block a
+  different role in the same account. To block all others, add a `Deny` statement with an
   `aws:PrincipalArn` condition.
 - **User IDs.** The role cannot call `GetWorkloadAccessTokenForUserId`, because AWS does not verify
   the user ID. If your agent code needs it, add it to `iam_role_workload_access_token_actions`.
 - **VPC mode.** Users report that AWS can keep the network interfaces for hours after the runtime is
   deleted. The subnets and security groups cannot be deleted during that time
   ([#47399](https://github.com/hashicorp/terraform-provider-aws/issues/47399)).
-- **File systems.** S3 Files and EFS mounts were tested only with a mocked provider. If the file
-  system has a resource policy, it must also allow the role.
+- **File systems.** If the file system has a resource policy, it must also allow the role.
+- **Tested on real AWS.** Agents from a ZIP file, a named endpoint and IAM callers. Containers, VPC
+  mode, file systems and JWT authorization were tested only with a mocked provider.
 - **Not supported.** Capacity providers (Instances), S3 bucket mounts and other features that the AWS
   provider does not have yet.
 
