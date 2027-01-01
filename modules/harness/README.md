@@ -142,7 +142,10 @@ See [examples/harness](../../examples/harness).
 - **File systems.** An EFS or S3 Files access point needs VPC mode. Session storage does not.
 - **Container images.** Build them for `arm64`, with `/bin/bash`, `tar` and a writable `/tmp`. AWS ignores
   the entry point.
-- **Not tested on real AWS yet.** All settings were tested only with a mocked provider.
+- **Tested on real AWS.** An agent in `PUBLIC` mode with a Bedrock model, the code interpreter that AWS
+  manages and a conversation of two questions, and a change of model on a harness that exists. A managed
+  memory with the `SEMANTIC` strategy and a sliding window were created, but the test did not check
+  long-term memory or truncation. Other settings were tested only with a mocked provider.
 - **Not supported.** Harness endpoints
   ([#48791](https://github.com/hashicorp/terraform-provider-aws/pull/48791)) and lifecycle hooks
   ([#50663](https://github.com/hashicorp/terraform-provider-aws/pull/50663)), because the AWS provider does
