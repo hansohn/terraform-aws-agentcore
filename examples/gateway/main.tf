@@ -5,6 +5,9 @@ provider "aws" {
 locals {
   name = "agentcore-gateway"
 
+  # The version that the README sends. A gateway rejects versions that it does not list.
+  mcp_version = "2025-11-25"
+
   tags = {
     Example    = local.name
     GithubRepo = "terraform-aws-agentcore"
@@ -21,8 +24,7 @@ module "gateway" {
   name        = "example-tools"
   description = "Tools for a support agent"
 
-  # Without this, the gateway can reject the MCP version that the README sends.
-  protocol_configuration = { mcp = { supported_versions = ["2025-11-25"] } }
+  protocol_configuration = { mcp = { supported_versions = [local.mcp_version] } }
 
   targets = {
     orders = {

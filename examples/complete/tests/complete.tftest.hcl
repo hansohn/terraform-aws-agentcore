@@ -135,4 +135,9 @@ run "default" {
     condition     = jsondecode(aws_secretsmanager_secret_version.orders.secret_string).api_key == aws_api_gateway_api_key.orders.value
     error_message = "The secret should hold the key of the API."
   }
+
+  assert {
+    condition     = local.mcp_version == one(regex("\"MCP-Protocol-Version\": \"([^\"]+)\"", file("app/main.py")))
+    error_message = "The gateway should accept the MCP version that the agent sends."
+  }
 }
