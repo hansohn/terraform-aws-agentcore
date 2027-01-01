@@ -12,7 +12,7 @@ Describe the input of each tool with JSON Schema:
 ```hcl
 module "gateway" {
   source  = "hansohn/agentcore/aws//modules/gateway"
-  version = "~> 0.1.0"
+  version = "~> 0.2.0"
 
   name = "support-tools"
 

@@ -10,7 +10,7 @@ runs from a container image or from a ZIP file.
 ```hcl
 module "runtime" {
   source  = "hansohn/agentcore/aws//modules/runtime"
-  version = "~> 0.1.0"
+  version = "~> 0.2.0"
 
   name                    = "support"
   container_configuration = { container_uri = "${aws_ecr_repository.agent.repository_url}:v1" }
@@ -26,7 +26,7 @@ Use a bucket with versioning, and pass `version_id`. Terraform then deploys each
 ```hcl
 module "runtime" {
   source  = "hansohn/agentcore/aws//modules/runtime"
-  version = "~> 0.1.0"
+  version = "~> 0.2.0"
 
   name = "support"
 

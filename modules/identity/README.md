@@ -14,7 +14,7 @@ Terraform, or with the write-only argument `secret_string_wo`:
 ```hcl
 module "identity" {
   source  = "hansohn/agentcore/aws//modules/identity"
-  version = "~> 0.1.0"
+  version = "~> 0.2.0"
 
   api_key_credential_providers = {
     search = {

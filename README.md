@@ -43,12 +43,12 @@ names). For guardrails, inference profiles and knowledge bases, use
 | Module | Purpose | Status |
 | ------ | ------- | ------ |
 | [runtime](modules/runtime) | Hosts your agent from a container image or a ZIP file, with endpoints, JWT authorization and a least-privilege role | Available |
-| [harness](modules/harness) | Agent that AWS runs from configuration: a model, instructions, tools, skills and memory | In v0.2 |
+| [harness](modules/harness) | Agent that AWS runs from configuration: a model, instructions, tools, skills and memory | Available |
 | [memory](modules/memory) | Short-term memory, and strategies for long-term memory | Available |
 | [identity](modules/identity) | Workload identities, API keys and OAuth clients for agents | Available |
 | [gateway](modules/gateway) | One address for tools, APIs, agents and models, with routing rules and a least-privilege role | Available |
-| [policy](modules/policy) | Policy engine and Cedar policies that decide which tools a caller can use, and with which input | In v0.2 |
-| [token-vault](modules/token-vault) | KMS key of the account's token vault, with the key policy that AgentCore needs | In v0.2 |
+| [policy](modules/policy) | Policy engine and Cedar policies that decide which tools a caller can use, and with which input | Available |
+| [token-vault](modules/token-vault) | KMS key of the account's token vault, with the key policy that AgentCore needs | Available |
 | browser, code-interpreter | Built-in tools | Planned for v0.3 |
 | evaluation | Quality scoring | Planned for v0.3 |
 | registry | Agent catalog | Planned for v0.3 |
@@ -65,7 +65,7 @@ contain breaking changes. Each module README has more examples.
 ```hcl
 module "runtime" {
   source  = "hansohn/agentcore/aws//modules/runtime"
-  version = "~> 0.1.0"
+  version = "~> 0.2.0"
 
   name                    = "support"
   container_configuration = { container_uri = "${aws_ecr_repository.agent.repository_url}:v1" }
@@ -97,7 +97,7 @@ module "harness" {
 ```hcl
 module "memory" {
   source  = "hansohn/agentcore/aws//modules/memory"
-  version = "~> 0.1.0"
+  version = "~> 0.2.0"
 
   name = "support"
 
@@ -113,7 +113,7 @@ module "memory" {
 ```hcl
 module "identity" {
   source  = "hansohn/agentcore/aws//modules/identity"
-  version = "~> 0.1.0"
+  version = "~> 0.2.0"
 
   api_key_credential_providers = {
     search = {
@@ -131,7 +131,7 @@ module "identity" {
 ```hcl
 module "gateway" {
   source  = "hansohn/agentcore/aws//modules/gateway"
-  version = "~> 0.1.0"
+  version = "~> 0.2.0"
 
   name = "support-tools"
 
